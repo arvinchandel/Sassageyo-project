@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Currently Disclosable Information | Paradis Archives</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Oswald:wght@400;600&family=Playfair+Display:ital,wght@0,600;0,800;1,600&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --parchment-bg: #ece7db;
+            --parchment-dark: #d8d0be;
+            --ink-black: #1a1a1a;
+            --ink-fade: #3a3a3a;
+            --military-red: #8B0000;
+            --blueprint-blue: #1e3a5f;
+        }
+
+        body {
+            font-family: 'Courier Prime', monospace;
+            background-color: var(--parchment-bg);
+            color: var(--ink-black);
+            overflow-x: hidden;
+            /* Subtle paper texture */
+            background-image: url('https://www.transparenttextures.com/patterns/cream-paper.png');
+        }
+
+        .title-font { font-family: 'Playfair Display', serif; }
+        .impact-font { font-family: 'Oswald', sans-serif; }
+
+        /* The Classic Mid-Episode Eyecatcher Styling */
+        .info-card-container {
+            border: 4px solid var(--ink-black);
+            background-color: var(--parchment-bg);
+            box-shadow: 
+                inset 0 0 50px rgba(0,0,0,0.05),
+                10px 10px 0px rgba(0,0,0,0.8);
+            position: relative;
+        }
+
+        .info-card-container::before {
+            content: '';
+            position: absolute;
+            top: 4px; left: 4px; right: 4px; bottom: 4px;
+            border: 1px solid var(--ink-fade);
+            pointer-events: none;
+        }
+
+        /* 3D Model Framing */
+        .model-container {
+            border: 4px solid var(--ink-black);
+            background-color: #0a0a0a;
+            position: relative;
+            box-shadow: 5px 5px 0px rgba(0,0,0,0.8);
+            overflow: hidden;
+        }
+
+        /* Navigation Tabs */
+        .tab-btn {
+            font-family: 'Oswald', sans-serif;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            transition: all 0.3s ease;
+            border-left: 4px solid transparent;
+        }
+        
+        .tab-btn:hover {
+            background-color: var(--parchment-dark);
+            border-left-color: var(--ink-fade);
+        }
+
+        .tab-btn.active {
+            background-color: var(--ink-black);
+            color: var(--parchment-bg);
+            border-left-color: var(--military-red);
+        }
+
+        /* Stat Bars for Regiments */
+        .stat-bg { background-color: var(--parchment-dark); height: 10px; width: 100%; border: 1px solid var(--ink-black); }
+        .stat-fill { background-color: var(--ink-black); height: 100%; width: 0%; transition: width 1.5s ease-out; }
+        .stat-fill.red { background-color: var(--military-red); }
+
+        .content-section { display: none; opacity: 0; transition: opacity 0.5s ease; }
+        .content-section.active { display: block; opacity: 1; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--parchment-bg); border-left: 1px solid var(--ink-black); }
+        ::-webkit-scrollbar-thumb { background: var(--ink-black); }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-4 md:p-8">
+
+    <nav class="w-full flex justify-between items-center mb-8 border-b-4 border-[var(--ink-black)] pb-4 max-w-7xl mx-auto">
+        <a href="index.html" class="impact-font text-xl md:text-2xl text-[var(--ink-black)] hover:text-[var(--military-red)] transition uppercase tracking-widest">
+            ← Return to Surface
+        </a>
+        <div class="text-right">
+            <h1 class="title-font text-2xl md:text-4xl font-black uppercase tracking-widest text-[var(--ink-black)]">Paradis Archives</h1>
+            <p class="text-sm font-bold opacity-70">CURRENTLY DISCLOSABLE INFORMATION</p>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto w-full flex flex-col lg:flex-row gap-8 flex-grow">
+        
+        <!-- Sidebar Navigation -->
+        <aside class="w-full lg:w-1/4 flex flex-col gap-2 flex-shrink-0">
+            <div class="bg-[var(--ink-black)] text-[var(--parchment-bg)] p-4 mb-4 text-center">
+                <p class="impact-font text-xl tracking-widest uppercase">Select Archive File</p>
+            </div>
+            
+            <button class="tab-btn active text-left py-4 px-6 font-bold text-lg" onclick="switchTab('odm')">
+                01. ODM Gear Mechanics
+            </button>
+            <button class="tab-btn text-left py-4 px-6 font-bold text-lg" onclick="switchTab('terrain')">
+                02. Tactical Geography
+            </button>
+            <button class="tab-btn text-left py-4 px-6 font-bold text-lg" onclick="switchTab('corps')">
+                03. Military Regiments
+            </button>
+            <button class="tab-btn text-left py-4 px-6 font-bold text-lg" onclick="switchTab('weapons')">
+                04. Advanced Arsenal
+            </button>
+        </aside>
+
+        <!-- Main Content Area -->
+        <section class="w-full lg:w-3/4 info-card-container p-6 md:p-12 min-h-[600px]">
+            
+            <!-- 01: ODM Gear Mechanics -->
+            <div id="odm" class="content-section active">
+                <h2 class="title-font text-4xl md:text-5xl font-black mb-2 border-b-2 border-[var(--ink-black)] pb-4 inline-block">Omni-Directional Mobility Gear</h2>
+                <p class="text-sm font-bold opacity-60 mb-8 uppercase tracking-widest">Classification: Standard Infantry Issue</p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-12">
+                    <div>
+                        <p class="text-lg leading-relaxed mb-6 font-bold">
+                            The ODM Gear is the absolute pinnacle of Paradis Island engineering. It allows the user to fight in a 3D space, leveling the playing field against towering Titans. 
+                        </p>
+                        
+                        <h3 class="impact-font text-2xl uppercase mb-2 text-[var(--military-red)]">Core Mechanics</h3>
+                        <ul class="space-y-4 mb-8">
+                            <li class="border-l-4 border-[var(--ink-black)] pl-4">
+                                <strong class="text-xl">Iceburst Stone Gas:</strong> The entire system is powered by highly compressed gas mined from deep within the island. The gas turns a turbine that spools the grapple cables at blinding speeds.
+                            </li>
+                            <li class="border-l-4 border-[var(--ink-black)] pl-4">
+                                <strong class="text-xl">Ultrahard Steel:</strong> The blades are forged from "Iron Bamboo," a material capable of slicing through Titan flesh. They are designed with intentional fault lines so they snap off cleanly when dull, allowing quick replacement.
+                            </li>
+                            <li class="border-l-4 border-[var(--ink-black)] pl-4">
+                                <strong class="text-xl">Pneumatic Grapples:</strong> Dual hooks fired from the hip units. Once anchored into brick or wood, the gas turbine retracts the wire, catapulting the user forward.
+                            </li>
+                        </ul>
+
+                        <div class="bg-[var(--ink-black)] text-[var(--parchment-bg)] p-4">
+                            <p class="impact-font text-lg tracking-widest uppercase mb-1">Human Limitations</p>
+                            <p class="text-sm">The G-Force exerted by 3D maneuvering is lethal to the untrained. Mastery requires immense abdominal core strength simply to avoid a snapped spine during pendulum swings.</p>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col gap-6">
+                        <!-- 3D Model 1: ODM Main Unit (Verified Working ID) -->
+                        <div class="model-container w-full aspect-square relative group">
+                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
+                                <span class="font-mono text-gray-500 animate-pulse text-xs tracking-widest">LOADING 3D SCHEMATIC...</span>
+                            </div>
+                            <iframe class="relative z-10 w-full h-full" frameborder="0" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen mozallowfullscreen="true" webkitallowfullscreen="true" src="https://sketchfab.com/models/cdacb54d8f004787b8820a97003651e7/embed?autostart=1&ui_theme=dark&dnt=1"></iframe>
+                            <p class="absolute bottom-2 right-2 text-white font-mono text-xs opacity-90 bg-[var(--ink-black)] px-2 py-1 z-20 pointer-events-none">FIG. 1: LIVE 3D ODM SCHEMATIC</p>
+                        </div>
+
+                        <!-- 3D Model 2: Belts/Harness (Updated Working ID) -->
+                        <div class="model-container w-full aspect-[3/4] relative group">
+                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
+                                <span class="font-mono text-gray-500 animate-pulse text-xs tracking-widest">LOADING 3D SCHEMATIC...</span>
+                            </div>
+                            <iframe class="relative z-10 w-full h-full" frameborder="0" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen mozallowfullscreen="true" webkitallowfullscreen="true" src="https://sketchfab.com/models/0386834e63b94b84a9a957fbc018e1fa/embed?autostart=1&ui_theme=dark&dnt=1"></iframe>
+                            <p class="absolute bottom-2 right-2 text-white font-mono text-xs opacity-90 bg-[var(--ink-black)] px-2 py-1 z-20 pointer-events-none">FIG. 2: FULL-BODY HARNESS</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 02: Tactical Geography -->
+            <div id="terrain" class="content-section">
+                <h2 class="title-font text-4xl md:text-5xl font-black mb-2 border-b-2 border-[var(--ink-black)] pb-4 inline-block">Tactical Geography</h2>
+                <p class="text-sm font-bold opacity-60 mb-8 uppercase tracking-widest">Classification: Topographic Threat Assessment</p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
+                    <div class="flex flex-col gap-8">
+                        <!-- 3D Model: Giant Tree Forest (Updated Working ID) -->
+                        <div class="model-container w-full h-64 relative">
+                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
+                                <span class="font-mono text-gray-500 animate-pulse text-xs tracking-widest">UPLINKING TOPOGRAPHY...</span>
+                            </div>
+                            <iframe class="relative z-10 w-full h-full" frameborder="0" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen mozallowfullscreen="true" webkitallowfullscreen="true" src="https://sketchfab.com/models/03a12ca9383340b69afad697892c55cd/embed?autostart=1&ui_theme=dark&dnt=1"></iframe>
+                            <p class="absolute top-2 left-2 text-white font-mono text-xs opacity-90 bg-[var(--ink-black)] px-2 py-1 z-20 pointer-events-none">SECTOR: GIANT TREE FOREST</p>
+                        </div>
+
+                        <!-- 3D Model: Urban District (Updated Working ID) -->
+                        <div class="model-container w-full h-64 relative">
+                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
+                                <span class="font-mono text-gray-500 animate-pulse text-xs tracking-widest">UPLINKING TOPOGRAPHY...</span>
+                            </div>
+                            <iframe class="relative z-10 w-full h-full" frameborder="0" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen mozallowfullscreen="true" webkitallowfullscreen="true" src="https://sketchfab.com/models/319ba98515b4472dba4301a3a34f23ee/embed?autostart=1&ui_theme=dark&dnt=1"></iframe>
+                            <p class="absolute top-2 left-2 text-white font-mono text-xs opacity-90 bg-[var(--ink-black)] px-2 py-1 z-20 pointer-events-none">SECTOR: URBAN DISTRICT (SHIGANSHINA)</p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <p class="text-lg leading-relaxed mb-8">
+                            The effectiveness of ODM gear is entirely dependent on the surrounding environment. Without elevated structures to anchor grappling hooks, soldiers are effectively grounded and vulnerable.
+                        </p>
+
+                        <div class="space-y-8">
+                            <div class="border border-[var(--ink-black)] p-5 relative">
+                                <div class="absolute -top-3 left-4 bg-[var(--parchment-bg)] px-2 font-bold impact-font text-xl">The Giant Tree Forest</div>
+                                <p class="mt-2 text-sm leading-relaxed font-bold">
+                                    Scattered across Paradis are anomalies known as Giant Tree Forests, with trees reaching 80 meters. These are the Survey Corps' greatest assets outside the walls. They provide perfect verticality for ODM ambushes and safe resting points where pure Titans cannot reach.
+                                </p>
+                            </div>
+
+                            <div class="border border-[var(--ink-black)] p-5 relative">
+                                <div class="absolute -top-3 left-4 bg-[var(--parchment-bg)] px-2 font-bold impact-font text-xl">Urban Districts</div>
+                                <p class="mt-2 text-sm leading-relaxed font-bold">
+                                    The labyrinth of houses within wall districts (like Trost and Shiganshina) allows for unparalleled agility. Soldiers can slingshot around corners to strike Titan napes blindly. However, collateral damage to civilian infrastructure is unavoidable.
+                                </p>
+                            </div>
+
+                            <div class="border border-[var(--military-red)] bg-[var(--military-red)] bg-opacity-10 p-5 relative">
+                                <div class="absolute -top-3 left-4 bg-[var(--parchment-bg)] px-2 font-bold impact-font text-xl text-[var(--military-red)]">Open Plains (Death Zones)</div>
+                                <p class="mt-2 text-sm leading-relaxed font-bold">
+                                    Extending between the walls and the forests. ODM gear is entirely useless here. Soldiers must rely exclusively on horses to outrun Titans, and utilize the Long-Distance Enemy Scouting Formation (smoke flares) to avoid encounters altogether. Engaging in combat here is suicide.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 03: Military Regiments -->
+            <div id="corps" class="content-section">
+                <h2 class="title-font text-4xl md:text-5xl font-black mb-2 border-b-2 border-[var(--ink-black)] pb-4 inline-block">The Military Regiments</h2>
+                <p class="text-sm font-bold opacity-60 mb-8 uppercase tracking-widest">Classification: Structural Command</p>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    
+                    <!-- Survey Corps -->
+                    <div class="border-2 border-[var(--ink-black)] p-6 hover:shadow-[8px_8px_0px_rgba(0,0,0,0.8)] transition bg-white bg-opacity-40">
+                        <div class="text-center mb-4 border-b border-[var(--ink-black)] pb-4">
+                            <h3 class="impact-font text-3xl uppercase">Survey Corps</h3>
+                            <p class="text-sm font-bold opacity-60">"Wings of Freedom"</p>
+                        </div>
+                        <p class="text-sm font-bold mb-6 min-h-[80px]">Tasked with exploration outside the walls and Titan combat. They possess the highest mortality rate, but house the most elite soldiers in humanity.</p>
+                        <div class="space-y-3 text-xs font-bold uppercase tracking-wider">
+                            <div>
+                                <div class="flex justify-between mb-1"><span>Combat Focus</span><span>95%</span></div>
+                                <div class="stat-bg"><div class="stat-fill" data-width="95%"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-1"><span>Survival Rate</span><span class="text-[var(--military-red)]">15%</span></div>
+                                <div class="stat-bg"><div class="stat-fill red" data-width="15%"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-1"><span>Wall Authority</span><span>20%</span></div>
+                                <div class="stat-bg"><div class="stat-fill" data-width="20%"></div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Garrison -->
+                    <div class="border-2 border-[var(--ink-black)] p-6 hover:shadow-[8px_8px_0px_rgba(0,0,0,0.8)] transition bg-white bg-opacity-40">
+                        <div class="text-center mb-4 border-b border-[var(--ink-black)] pb-4">
+                            <h3 class="impact-font text-3xl uppercase">Garrison</h3>
+                            <p class="text-sm font-bold opacity-60">"Fighting Roses"</p>
+                        </div>
+                        <p class="text-sm font-bold mb-6 min-h-[80px]">The largest branch, responsible for patrolling and defending the walls. They specialize in stationary artillery, crowd control, and emergency evacuations.</p>
+                        <div class="space-y-3 text-xs font-bold uppercase tracking-wider">
+                            <div>
+                                <div class="flex justify-between mb-1"><span>Combat Focus</span><span>50%</span></div>
+                                <div class="stat-bg"><div class="stat-fill" data-width="50%"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-1"><span>Survival Rate</span><span>80%</span></div>
+                                <div class="stat-bg"><div class="stat-fill" data-width="80%"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-1"><span>Wall Authority</span><span>60%</span></div>
+                                <div class="stat-bg"><div class="stat-fill" data-width="60%"></div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Military Police -->
+                    <div class="border-2 border-[var(--ink-black)] p-6 hover:shadow-[8px_8px_0px_rgba(0,0,0,0.8)] transition bg-white bg-opacity-40">
+                        <div class="text-center mb-4 border-b border-[var(--ink-black)] pb-4">
+                            <h3 class="impact-font text-3xl uppercase">Military Police</h3>
+                            <p class="text-sm font-bold opacity-60">"The Unicorn"</p>
+                        </div>
+                        <p class="text-sm font-bold mb-6 min-h-[80px]">Reserved for the top 10 cadets of a graduating class. They reside in the safe, inner Wall Sina. They act as the King's guard and handle human-on-human crime.</p>
+                        <div class="space-y-3 text-xs font-bold uppercase tracking-wider">
+                            <div>
+                                <div class="flex justify-between mb-1"><span>Combat Focus</span><span>10%</span></div>
+                                <div class="stat-bg"><div class="stat-fill" data-width="10%"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-1"><span>Survival Rate</span><span>99%</span></div>
+                                <div class="stat-bg"><div class="stat-fill" data-width="99%"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-1"><span>Wall Authority</span><span>100%</span></div>
+                                <div class="stat-bg"><div class="stat-fill" data-width="100%"></div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- 04: Advanced Arsenal -->
+            <div id="weapons" class="content-section">
+                <h2 class="title-font text-4xl md:text-5xl font-black mb-2 border-b-2 border-[var(--ink-black)] pb-4 inline-block">Advanced Arsenal</h2>
+                <p class="text-sm font-bold opacity-60 mb-8 uppercase tracking-widest">Classification: Specialized Warfare</p>
+
+                <div class="flex flex-col gap-12">
+                    
+                    <!-- Thunder Spears -->
+                    <div class="flex flex-col md:flex-row gap-8 items-center">
+                        <div class="w-full md:w-1/3 model-container aspect-square transform -rotate-2">
+                            <!-- Updated Working ID -->
+                            <iframe class="w-full h-full" frameborder="0" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen mozallowfullscreen="true" webkitallowfullscreen="true" src="https://sketchfab.com/models/d3949c0f81d44d958738e2496252ad24/embed?autostart=1&ui_theme=dark&dnt=1"></iframe>
+                            <p class="absolute bottom-2 right-2 text-white font-mono text-[10px] opacity-90 bg-[var(--ink-black)] px-2 py-1 z-20 pointer-events-none">THUNDER SPEAR</p>
+                        </div>
+                        <div class="w-full md:w-2/3">
+                            <h3 class="impact-font text-3xl uppercase mb-2">The Thunder Spear</h3>
+                            <p class="text-sm uppercase tracking-widest text-[var(--military-red)] font-bold mb-4">Anti-Armor Ordinance</p>
+                            <p class="text-lg leading-relaxed font-bold">
+                                Developed specifically by Hange Zoë to combat the Armored Titan. Traditional Ultrahard Steel blades shatter against Titan hardening. The Thunder Spear is a massive, arm-mounted shaped charge. It functions like a rocket launcher, firing a spike that embeds into armor before detonating on a delay.
+                            </p>
+                            <p class="mt-4 text-sm bg-[var(--ink-black)] text-white p-3 inline-block">
+                                WARNING: Requires extreme proximity and a stationary target. Detonation without proper physical bracing or distance results in immediate lethal shrapnel damage to the user.
+                            </p>
+                        </div>
+                    </div>
+
+                    <hr class="border-[var(--ink-fade)] opacity-30">
+
+                    <!-- Anti-Personnel Gear -->
+                    <div class="flex flex-col md:flex-row gap-8 items-center">
+                        <div class="w-full md:w-2/3 order-2 md:order-1">
+                            <h3 class="impact-font text-3xl uppercase mb-2">Anti-Personnel ODM Gear</h3>
+                            <p class="text-sm uppercase tracking-widest text-[var(--military-red)] font-bold mb-4">Internal Suppression Equipment</p>
+                            <p class="text-lg leading-relaxed font-bold">
+                                A heavily modified version of ODM gear engineered secretly by the Interior Military Police (Kenny's Squad). It was designed solely to kill humans, specifically the Survey Corps.
+                            </p>
+                            <ul class="mt-4 space-y-2 text-sm font-bold border-l-4 border-[var(--ink-black)] pl-4">
+                                <li>> Grappling hooks are fired from the forearms, not the hips, allowing for precise forward aiming.</li>
+                                <li>> Replaces bladed swords with dual-wielded, gas-powered shotguns.</li>
+                                <li>> Lethal at mid-range, but extremely vulnerable from the rear while reloading. Useless against Titans.</li>
+                            </ul>
+                        </div>
+                        <div class="w-full md:w-1/3 order-1 md:order-2 model-container aspect-square transform rotate-2">
+                            <!-- Updated Working ID -->
+                            <iframe class="w-full h-full" frameborder="0" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen mozallowfullscreen="true" webkitallowfullscreen="true" src="https://sketchfab.com/models/fe3ebbf02c954bd3abf5533436fb383b/embed?autostart=1&ui_theme=dark&dnt=1"></iframe>
+                            <p class="absolute bottom-2 right-2 text-white font-mono text-[10px] opacity-90 bg-[var(--ink-black)] px-2 py-1 z-20 pointer-events-none">ANTI-PERSONNEL MOUNT</p>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Floating VR Training Button -->
+    <a href="odm-training.html" class="fixed bottom-8 right-8 z-50 bg-[var(--ink-black)] text-[var(--parchment-bg)] border-2 border-[var(--military-red)] px-6 py-4 flex items-center gap-4 hover:bg-[var(--military-red)] hover:text-white transition-all duration-300 shadow-[0_0_15px_rgba(139,0,0,0.6)] hover:shadow-[0_0_25px_rgba(139,0,0,1)] hover:-translate-y-1 group">
+        <div class="w-3 h-3 bg-red-500 rounded-full animate-pulse shadow-[0_0_8px_#ff0000]"></div>
+        <div>
+            <p class="font-mono text-[10px] text-red-400 font-bold tracking-widest group-hover:text-white transition-colors">>> RESTRICTED ACCESS</p>
+            <p class="impact-font tracking-widest text-lg uppercase mt-1">Run VR Simulation</p>
+        </div>
+    </a>
+
+    <script>
+        function switchTab(tabId) {
+            // Remove active class from all tabs and content
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.content-section').forEach(section => {
+                section.classList.remove('active');
+                
+                // Reset stat bars in corps section
+                if(section.id === 'corps') {
+                    section.querySelectorAll('.stat-fill').forEach(bar => {
+                        bar.style.width = '0%';
+                    });
+                }
+            });
+
+            // Add active class to clicked tab and target content
+            event.currentTarget.classList.add('active');
+            const targetSection = document.getElementById(tabId);
+            targetSection.classList.add('active');
+
+            // Trigger animations if corps tab is opened
+            if (tabId === 'corps') {
+                setTimeout(() => {
+                    targetSection.querySelectorAll('.stat-fill').forEach(bar => {
+                        bar.style.width = bar.getAttribute('data-width');
+                    });
+                }, 100); 
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Basement | The Truth of this World</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Special+Elite&family=Pirata+One&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --sepia-dark: #1a1410;
+            --sepia-paper: #d1bfae;
+            --sepia-ink: #2b1f18;
+            --candle-glow: rgba(212, 163, 115, 0.15);
+        }
+
+        body { 
+            font-family: 'Special Elite', monospace; /* Typewriter feel */
+            background-color: var(--sepia-dark); 
+            color: var(--sepia-paper); 
+            overflow-x: hidden;
+            /* Wood texture background for the desk */
+            background-image: repeating-linear-gradient(
+                to right,
+                #1a1410,
+                #1a1410 10px,
+                #1e1713 10px,
+                #1e1713 20px
+            );
+        }
+
+        .handwriting {
+            font-family: 'Caveat', cursive;
+            font-size: 1.6rem; /* Slightly larger for readability */
+            line-height: 1.5;
+            color: #1a0f0a; /* Darker, highly visible ink */
+            font-weight: 600; /* Bolder strokes */
+        }
+
+        /* The Open Personal Diary (Marley Life, Dina & Zeke) */
+        .diary-spread {
+            background-color: #f4e8d1; /* Lighter, clearer aged paper */
+            background-image: url('https://www.transparenttextures.com/patterns/aged-paper.png');
+            box-shadow: 
+                inset 0 0 40px rgba(139, 69, 19, 0.3), 
+                15px 15px 35px rgba(0,0,0,0.8);
+            border-radius: 4px;
+            position: relative;
+        }
+
+        .diary-page {
+            flex: 1;
+            padding: 3rem 4rem;
+            position: relative;
+        }
+
+        .diary-page:first-child {
+            border-right: 2px solid rgba(0,0,0,0.2);
+            box-shadow: inset -15px 0 20px -15px rgba(0,0,0,0.4);
+        }
+
+        .diary-page:last-child {
+            box-shadow: inset 15px 0 20px -15px rgba(0,0,0,0.4);
+        }
+
+        .diary-link {
+            color: #8B0000;
+            font-weight: bold;
+            text-decoration: underline;
+            text-decoration-style: wavy;
+            text-decoration-thickness: 2px;
+            transition: all 0.3s ease;
+            padding: 0 4px;
+        }
+
+        .diary-link:hover {
+            background-color: #8B0000;
+            color: #f4e8d1;
+            text-decoration: none;
+            box-shadow: 0 0 10px rgba(139,0,0,0.8);
+        }
+
+        /* Ambient Candlelight Animation */
+        .candle-light {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 50%, transparent 20%, rgba(0,0,0,0.85) 100%);
+            animation: flicker 4s infinite alternate;
+            z-index: 100;
+        }
+
+        @keyframes flicker {
+            0% { opacity: 0.9; }
+            25% { opacity: 0.85; }
+            50% { opacity: 0.95; }
+            75% { opacity: 0.82; }
+            100% { opacity: 0.9; }
+        }
+
+        .photo-container {
+            perspective: 1000px;
+            width: 100%;
+            max-width: 400px;
+            aspect-ratio: 4/3;
+            margin: 0 auto;
+            cursor: pointer;
+        }
+
+        .photo-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.8s cubic-bezier(0.4, 0.0, 0.2, 1);
+            transform-style: preserve-3d;
+            box-shadow: 10px 10px 30px rgba(0,0,0,0.8);
+        }
+
+        .photo-container:hover .photo-inner {
+            transform: rotateY(180deg);
+        }
+
+        .photo-front, .photo-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border: 8px solid #fdfbf7;
+            border-bottom-width: 32px; /* Polaroid style */
+            background-color: #fdfbf7;
+        }
+
+        .photo-front {
+            /* Placeholder for the Grisha, Dina, Zeke photo */
+            background-image: url('./images/basement/attack\ on\ titan\ ✰_\ grisha\ +\ zeke\ +\ dina\ lq\ icon\ icons\ anime\ aot\ s3x20.jpg');
+            background-size: cover;
+            background-position: center;
+            filter: sepia(0.6) contrast(1.2) brightness(0.9);
+        }
+
+        .photo-back {
+            transform: rotateY(180deg);
+            background-image: url('https://www.transparenttextures.com/patterns/aged-paper.png');
+            background-color: #e8dcc4;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+
+        .journal-book {
+            background-color: #2a1a14;
+            border: 2px solid #0f0805;
+            border-left: 12px solid #140a06; /* Book spine binding */
+            border-radius: 2px 6px 6px 2px;
+            box-shadow: 5px 5px 15px rgba(0,0,0,0.9);
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+        }
+        
+        .journal-book::before {
+            content: '';
+            position: absolute;
+            top: 5px;
+            bottom: 5px;
+            right: -2px;
+            width: 4px;
+            background: #e8dcc4; /* Pages showing on the edge */
+            border-radius: 0 4px 4px 0;
+            z-index: -1;
+        }
+
+        .journal-book:hover, .journal-book.active {
+            transform: translateY(-10px) scale(1.05);
+            box-shadow: 10px 15px 25px rgba(0,0,0,0.9);
+            border-color: #D4AF37;
+        }
+        
+        .journal-book h3 {
+            font-family: 'Pirata One', cursive;
+            color: #a88b5a;
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            transform: rotate(180deg);
+            margin: 0 auto;
+            letter-spacing: 2px;
+        }
+
+        .reading-pane {
+            background-color: var(--sepia-paper);
+            background-image: url('https://www.transparenttextures.com/patterns/aged-paper.png');
+            color: var(--sepia-ink);
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.5), 0 10px 30px rgba(0,0,0,0.8);
+            display: none; 
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .reading-pane.visible {
+            display: block;
+            opacity: 1;
+        }
+
+        /* Titan Serum Vials */
+        .medical-kit {
+            background: #110a08;
+            border: 2px solid #000;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.9), 5px 5px 15px rgba(0,0,0,0.8);
+            border-radius: 4px;
+            padding: 2rem;
+        }
+
+        .vial-container {
+            width: 40px;
+            height: 120px;
+            border: 2px solid rgba(255,255,255,0.2);
+            border-radius: 20px;
+            position: relative;
+            background: linear-gradient(to right, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0.1) 100%);
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        .vial-container::before {
+            content: '';
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 20px;
+            height: 10px;
+            background: #444;
+            border-radius: 2px 2px 0 0;
+        }
+
+        .fluid {
+            position: absolute;
+            bottom: 5px;
+            left: 5px;
+            right: 5px;
+            height: 70%;
+            border-radius: 0 0 15px 15px;
+            transition: height 0.5s ease;
+        }
+
+        .fluid-spinal {
+            background: rgba(150, 200, 255, 0.6);
+            box-shadow: 0 0 15px rgba(150, 200, 255, 0.8);
+        }
+
+        .fluid-armor {
+            background: rgba(255, 100, 100, 0.6);
+            box-shadow: 0 0 15px rgba(255, 100, 100, 0.8);
+            height: 40%;
+        }
+
+        /* The Blimp Sketch */
+        .sketch-paper {
+            background-color: #fdfbf7;
+            background-image: url('./images/basement/blimpfaye.jpg');
+            filter: sepia(0.8) contrast(1.1);
+            box-shadow: 4px 4px 10px rgba(0,0,0,0.8);
+            transform: rotate(-3deg);
+            padding: 1rem;
+        }
+
+        .sketch-drawing {
+            border: 1px solid rgba(0,0,0,0.2);
+            width: 100%;
+            height: 200px;
+            /* Placeholder for a hand-drawn blimp */
+            background-image: repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(0,0,0,0.05) 10px, rgba(0,0,0,0.05) 11px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* The World Map */
+        .world-map {
+            background-color: #e8dcc4;
+            background-image: url('./images/basement/map.jpg');
+            box-shadow: inset 0 0 50px rgba(100, 50, 20, 0.8), 10px 10px 30px rgba(0,0,0,0.9);
+            position: relative;
+            border: 1px solid #5c4033;
+        }
+        
+        .world-map::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            /* Simulated fold lines */
+            background: 
+                linear-gradient(to right, transparent 49%, rgba(0,0,0,0.2) 50%, transparent 51%),
+                linear-gradient(to bottom, transparent 49%, rgba(0,0,0,0.2) 50%, transparent 51%);
+            pointer-events: none;
+        }
+
+        /* NEW: Note Scraps for loose desk notes */
+        .note-scrap {
+            background-color: #fdfbf7;
+            background-image: url('https://www.transparenttextures.com/patterns/aged-paper.png');
+            padding: 2rem;
+            box-shadow: 5px 5px 15px rgba(0,0,0,0.8);
+            border-radius: 2px;
+            color: #1a0f0a;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="candle-light"></div>
+
+    <nav class="absolute top-0 w-full p-8 z-50">
+        <a href="eren.html" class="text-sm tracking-widest text-[#D4AF37] hover:text-white transition uppercase border-b border-transparent hover:border-white font-bold">
+            [ Close the Drawer ]
+        </a>
+    </nav>
+
+    <main class="min-h-screen flex flex-col items-center py-20 px-4 relative z-10 max-w-6xl mx-auto">
+        
+        <div class="text-center mb-20 drop-shadow-lg">
+            <h1 class="text-4xl tracking-widest text-[#D4AF37] mb-2 font-bold">THE FALSE FLOOR</h1>
+            <p class="text-sm uppercase tracking-widest text-gray-300">You have discovered Grisha Yeager's hidden desk.</p>
+        </div>
+
+        <!-- The Photograph Centerpiece -->
+        <div class="photo-container mb-32 group">
+            <div class="photo-inner">
+                <div class="photo-front"></div>
+                <div class="photo-back shadow-inner">
+                    <p class="handwriting text-center transform -rotate-2">
+                        "This is not an illustration. <br>
+                        This is a reflection of light burned onto special paper. <br>
+                        It's called a photograph.<br><br>
+                        I come from outside the walls, where humanity lives in elegance.<br><br>
+                        <strong>Humanity has not perished.</strong>"
+                    </p>
+                </div>
+            </div>
+            <p class="text-center text-xs mt-6 opacity-60 uppercase tracking-widest transition group-hover:opacity-100 group-hover:text-[#D4AF37] text-gray-300">[ Hover over the photograph ]</p>
+        </div>
+
+        <div class="w-full mb-32">
+            <p class="text-center text-sm mb-8 text-[#D4AF37] font-bold tracking-widest border-b border-[#D4AF37] pb-4 mx-auto w-64">THE THREE JOURNALS</p>
+            
+            <div class="flex justify-center gap-8 md:gap-16 mb-16 h-64">
+                <div class="journal-book w-20 flex items-center justify-center p-4" onclick="openJournal(1)" id="book-1">
+                    <h3 class="text-2xl">The Early Life</h3>
+                </div>
+                <div class="journal-book w-20 flex items-center justify-center p-4" onclick="openJournal(2)" id="book-2">
+                    <h3 class="text-2xl">The Restorationists</h3>
+                </div>
+                <div class="journal-book w-20 flex items-center justify-center p-4" onclick="openJournal(3)" id="book-3">
+                    <h3 class="text-2xl">The Mission</h3>
+                </div>
+            </div>
+
+            <div id="reading-pane" class="reading-pane p-8 md:p-12 max-w-3xl mx-auto rounded-sm transform rotate-1">
+                <div class="text-right opacity-50 mb-6">
+                    <button onclick="closeJournal()" class="text-sm font-bold uppercase hover:text-red-800 transition">✕ Close Book</button>
+                </div>
+                <h2 id="journal-title" class="font-bold text-2xl mb-6 uppercase tracking-widest border-b-2 border-[#2b1f18] pb-2"></h2>
+                <div id="journal-content" class="handwriting text-xl space-y-6"></div>
+            </div>
+        </div>
+
+        <!-- NEW: The Open Personal Diary (Marley Life, Dina & Zeke) -->
+        <div class="w-full mb-32 relative">
+            <p class="text-center text-sm mb-12 text-[#D4AF37] font-bold tracking-widest border-b border-[#D4AF37] pb-4 mx-auto w-64">PERSONAL LOG - YEAR 832</p>
+            
+            <div class="diary-spread w-full max-w-5xl mx-auto flex flex-col md:flex-row transform -rotate-1">
+                <!-- Left Page -->
+                <div class="diary-page">
+                    <p class="handwriting mb-6">
+                        Before I came to this island, I lived in the Liberio Internment Zone in Marley. We were treated as devils, forced to wear armbands, confined to cages.
+                    </p>
+                    <p class="handwriting mb-6">
+                        But I found hope. I married <strong style="font-size: 1.8rem;">Dina Fritz</strong>. She possessed the royal blood of the founders. She was the light of the Eldian Restorationists. Our motive was clear: to overthrow Marley and restore the glory of Eldia.
+                    </p>
+                    <p class="handwriting text-2xl mt-8 text-center font-bold">
+                        Together, we had a son.
+                    </p>
+                </div>
+                
+                <!-- Right Page -->
+                <div class="diary-page">
+                    <p class="handwriting mb-6">
+                        We placed the entire burden of our cursed history onto his tiny shoulders. We demanded he become a warrior, a spy for our cause. 
+                    </p>
+                    <p class="handwriting mb-6">
+                        I realize now... I was a terrible father. I stole his childhood for a rebellion. In return, to save his grandparents from execution, our son <a href="zeke.html" class="diary-link" title="Open Marleyan Security File: Zeke Yeager">Zeke</a> betrayed us to the Marleyan Security.
+                    </p>
+                    <p class="handwriting">
+                        Dina... my Dina. They injected her. They turned her into a mindless monster right before my eyes. All because of my failure.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full grid grid-cols-1 md:grid-cols-2 gap-16 mb-32 items-center">
+            
+            <div class="medical-kit flex flex-col items-center">
+                <p class="text-[#a88b5a] text-xs tracking-widest uppercase border-b border-[#332] pb-2 w-full text-center mb-8">Medical Supplies</p>
+                <div class="flex gap-8">
+                    <!-- Standard Spinal Fluid -->
+                    <div class="flex flex-col items-center gap-4 group">
+                        <div class="vial-container">
+                            <div class="fluid fluid-spinal"></div>
+                        </div>
+                        <p class="font-mono text-xs opacity-50 group-hover:opacity-100 transition text-[#a88b5a]">Titan Spinal Fluid</p>
+                    </div>
+                    <!-- Armor Serum -->
+                    <div class="flex flex-col items-center gap-4 group">
+                        <div class="vial-container">
+                            <div class="fluid fluid-armor"></div>
+                        </div>
+                        <p class="font-mono text-xs opacity-50 group-hover:opacity-100 transition text-red-400">"Armor" (Braun)</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-8">
+                <div class="note-scrap transform -rotate-1">
+                    <p class="handwriting text-2xl mb-4">
+                        "The science of the Titans is beyond the walls' understanding. When injected, the spinal fluid evaporates upon exposure to air, making it incredibly difficult to study. <br><br>
+                        I must keep these safe. If the Military Police find them, I will be executed as a traitor."
+                    </p>
+                    <p class="text-xs font-mono opacity-60 uppercase tracking-widest mt-4">-- Doctor's Log, Year 832</p>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="w-full mb-32 flex flex-col md:flex-row gap-12 lg:gap-16 items-center">
+            <!-- Adjusted width to make the sketch proportionally correct next to the text -->
+            <div class="w-full md:w-5/12 lg:w-1/3 max-w-sm mx-auto">
+                <div class="sketch-paper">
+                    <div class="sketch-drawing">
+                        <p class="font-mono text-xs opacity-30">[ Charcoal sketch of an Airship ]</p>
+                    </div>
+                    <p class="handwriting mt-4 text-center text-xl">"Faye and the Blimp."</p>
+                </div>
+            </div>
+            
+            <div class="w-full md:w-7/12 lg:w-2/3 flex flex-col justify-center">
+                 <div class="note-scrap transform rotate-1">
+                     <p class="handwriting text-2xl mb-4">
+                        "I drew this from memory. It was the last day she was alive. We just wanted to see the machine that could fly. We didn't know the price of looking at the sky."
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full mb-20 relative">
+            <p class="text-center text-sm mb-8 text-[#D4AF37] font-bold tracking-widest border-b border-[#D4AF37] pb-4 mx-auto w-64">THE WORLD MAP</p>
+            
+            <!-- Replaced fixed h-[500px] with responsive min-heights and aspect ratio -->
+            <div class="world-map w-full min-h-[300px] md:min-h-[500px] aspect-video md:aspect-auto p-4 md:p-8 flex flex-col items-center justify-center">
+                 <!-- FIX: Changed from translucent background to a solid note-scrap for perfect readability -->
+                 <div class="text-center note-scrap p-6 md:p-8 max-w-3xl mx-auto shadow-2xl" style="transform: rotate(1deg);">
+                     <p class="handwriting text-2xl md:text-3xl mb-6 font-bold text-[#2b1f18]">
+                        "The continent of Marley spans across the ocean."
+                     </p>
+                     <p class="handwriting text-xl md:text-2xl">
+                        "Paradis is just a small island. The enemy is not the mindless Titans roaming outside the walls. The true enemy is the rest of the world. They fear us. They hate us. And eventually, they will come to wipe us out."
+                     </p>
+                 </div>
+                 <p class="absolute bottom-4 right-4 font-mono text-xs opacity-80 text-white drop-shadow-md font-bold">RESTORATIONIST INTEL</p>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        const journalData = {
+            1: {
+                title: "File 1: The Blimp and the River",
+                content: `
+                    <p>My name is Grisha Yeager. To whoever finds this, you must understand the sin I committed before I even knew the cruelty of this world.</p>
+                    <p>It was the day the blimp flew over Liberio. I took my little sister, Faye, beyond the internment zone. We just wanted to look at the sky. We didn't have armbands. We didn't have passes.</p>
+                    <p>The Marleyan officers found us. One beat me. The other... took Faye. They said they were taking her home. They fed her to the dogs.</p>
+                    <p>That was the day I realized the truth. We Eldians are trapped in a cage, treated worse than animals. The anger in me was born on that riverbank.</p>
+                `
+            },
+            2: {
+                title: "File 2: The Owl and The Betrayal",
+                content: `
+                    <p>We formed the Eldian Restorationists. We swore to tear down Marley and restore the Eldian Empire to its former glory. We were led by a shadowy figure known only as 'The Owl.'</p>
+                    <p>I married Dina Fritz, a woman of royal blood. We had a son, Zeke. We pushed our ideology onto him. We demanded he become our weapon, our salvation.</p>
+                    <p>We were fools. We placed the burden of the world onto a child's shoulders. To save himself, and his grandparents, Zeke turned us in to the Marleyan Public Security authorities.</p>
+                    <p>We were sent to Paradis. Turned into Pure Titans. Dina... Dina was transformed before my eyes. But The Owl saved me. His name was Eren Kruger. He possessed the Attack Titan, and he entrusted it to me.</p>
+                `
+            },
+            3: {
+                title: "File 3: The King of the Walls",
+                content: `
+                    <p>I have made it inside the walls. I have found a new life, a new wife, Carla, and another son. I named him Eren, after the man who saved me.</p>
+                    <p>But the mission remains. The King of the Walls is a coward. He wiped the memories of the people here. They think they are the last humans on earth. They are cattle, waiting to be slaughtered when Marley eventually comes for the resources of this island.</p>
+                    <p>I must find the Reiss family. I must steal the Founding Titan from them before the armor breaks the walls. If I fail, Eldia has no future.</p>
+                    <p>Eren... if you are reading this... you must use this power. You must fight. If you don't fight, you can't win.</p>
+                `
+            }
+        };
+
+        const readingPane = document.getElementById('reading-pane');
+        const journalTitle = document.getElementById('journal-title');
+        const journalContent = document.getElementById('journal-content');
+        const books = [document.getElementById('book-1'), document.getElementById('book-2'), document.getElementById('book-3')];
+
+        function openJournal(id) {
+            books.forEach(book => book.classList.remove('active'));
+            document.getElementById('book-' + id).classList.add('active');
+
+            journalTitle.innerHTML = journalData[id].title;
+            journalContent.innerHTML = journalData[id].content;
+
+            readingPane.classList.add('visible');
+            readingPane.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function closeJournal() {
+            readingPane.classList.remove('visible');
+            books.forEach(book => book.classList.remove('active'));
+        }
+    </script>
+</body>
+</html>
