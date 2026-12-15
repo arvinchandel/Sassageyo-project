@@ -84,9 +84,15 @@ const NOISE_GLSL = `
 export function initMapsScene(rootEl, navigate) {
   const q = (id) => rootEl.querySelector(`#${id}`);
   const timeouts = [];
+  const intervals = [];
   const addTimeout = (fn, ms) => {
     const id = setTimeout(fn, ms);
     timeouts.push(id);
+    return id;
+  };
+  const addInterval = (fn, ms) => {
+    const id = setInterval(fn, ms);
+    intervals.push(id);
     return id;
   };
 
@@ -473,27 +479,39 @@ export function initMapsScene(rootEl, navigate) {
 
         vec3 finalColor = dayLit + twilightGlow + skyTint + vec3(0.35, 0.52, 0.72) * spec * 0.42 + nightLights;
 
-        // The Rumbling Shockwave & Scorched Earth
-        float distToParadis = distance(vWorldPos, uParadisPos);
-        if (uRumbleRadius > 0.1) {
+        // The Rumbling Shockwave, Boiling Oceans & Marching Titan Wavefront
+        if (uRumbleRadius > 0.08) {
+          float cosArc = clamp(dot(p, normalize(uParadisPos)), -1.0, 1.0);
+          float arcDist = acos(cosArc) * 30.0;
+          float waveWarp = (fbm(p * 6.5 + vec3(0.0, uTime * 0.04, 0.0)) - 0.5) * 4.0 + (micro - 0.5) * 1.4;
+          float distToParadis = max(0.0, arcDist + waveWarp);
+
           if (distToParadis < uRumbleRadius) {
-            float dry = smoothstep(uRumbleRadius - 7.5, uRumbleRadius, distToParadis);
+            float dry = smoothstep(uRumbleRadius - 8.5, uRumbleRadius, distToParadis);
+            float ashTex = smoothstep(0.25, 0.78, micro);
             if (landMask < 0.5) {
-              vec3 boiled = mix(vec3(0.03, 0.01, 0.01), vec3(0.55, 0.62, 0.70), dry);
-              finalColor = boiled + vec3(0.35, 0.08, 0.02) * (1.0 - dry) * 0.35;
+              vec3 abyss = vec3(0.025, 0.010, 0.012);
+              vec3 boilSteam = vec3(0.62, 0.46, 0.40) * (0.65 + 0.35 * ashTex);
+              finalColor = mix(abyss, boilSteam, dry * 0.85);
+              finalColor += vec3(0.45, 0.11, 0.02) * dry * 0.45;
             } else {
-              finalColor = vec3(0.015, 0.012, 0.012);
+              finalColor = mix(vec3(0.012, 0.010, 0.010), vec3(0.06, 0.02, 0.015), dry);
             }
-            float crack = fbm(p * 14.0 + vec3(0.0, uTime * 0.02, 0.0));
-            float pulse = 0.82 + 0.18 * sin(uTime * 4.0 + micro * 6.0);
-            if (crack > 0.61) {
-              finalColor += vec3(1.2, 0.20, 0.02) * smoothstep(0.61, 0.70, crack) * 2.2 * pulse;
+            float crack = fbm(p * 15.0 + vec3(0.0, uTime * 0.025, 0.0));
+            float pulse = 0.78 + 0.22 * sin(uTime * 3.4 + micro * 7.0);
+            float crackHeat = mix(0.75, 1.45, dry);
+            if (crack > 0.60) {
+              finalColor += vec3(1.15, 0.22, 0.025) * smoothstep(0.60, 0.71, crack) * crackHeat * pulse;
             }
-          } else if (distToParadis < uRumbleRadius + 3.0) {
-            float edge = (distToParadis - uRumbleRadius) / 3.0;
-            float waveCore = smoothstep(0.42, 0.0, edge);
-            float waveHalo = smoothstep(1.0, 0.0, edge);
-            finalColor += vec3(1.3, 0.28, 0.04) * waveHalo * 1.4 + vec3(1.2, 0.85, 0.45) * waveCore * 1.4;
+          } else if (distToParadis < uRumbleRadius + 5.2) {
+            float edge = (distToParadis - uRumbleRadius) / 5.2;
+            float waveCore = smoothstep(0.36, 0.0, edge);
+            float waveHalo = smoothstep(0.95, 0.0, edge);
+            float titanCells = smoothstep(0.54, 0.78, fbm(p * 34.0 - vec3(uTime * 0.12)));
+            float steamVeil = smoothstep(0.35, 0.85, fbm(p * 11.0 + vec3(uTime * 0.08))) * smoothstep(1.0, 0.2, edge);
+            finalColor = mix(finalColor, vec3(0.58, 0.42, 0.36), steamVeil * 0.62);
+            finalColor += vec3(1.15, 0.24, 0.03) * waveHalo * 1.15;
+            finalColor += vec3(1.35, 0.78, 0.28) * (waveCore * 0.85 + titanCells * waveHalo * 1.15);
           }
         }
 
@@ -514,6 +532,9 @@ export function initMapsScene(rootEl, navigate) {
       uSunDir: { value: sunDirection },
       uTime: globeUniforms.uTime,
       uOpacity: { value: 1.0 },
+      uRumbleRadius: globeUniforms.uRumbleRadius,
+      uParadisPos: globeUniforms.uParadisPos,
+      uStormMix: { value: 0 },
     },
     transparent: true,
     depthWrite: false,
@@ -530,6 +551,9 @@ export function initMapsScene(rootEl, navigate) {
       uniform vec3 uSunDir;
       uniform float uTime;
       uniform float uOpacity;
+      uniform float uRumbleRadius;
+      uniform vec3 uParadisPos;
+      uniform float uStormMix;
       varying vec3 vWorldNormal;
       varying vec3 vLocalPos;
       ${NOISE_GLSL}
@@ -551,6 +575,20 @@ export function initMapsScene(rootEl, navigate) {
 
         vec3 cloudCol = mix(vec3(0.02, 0.03, 0.06), vec3(0.84, 0.88, 0.94), lit);
         cloudCol += vec3(0.32, 0.14, 0.06) * twilight * 0.35;
+
+        if (uRumbleRadius > 0.08 || uStormMix > 0.01) {
+          float cosArc = clamp(dot(p, normalize(uParadisPos)), -1.0, 1.0);
+          float arcDist = acos(cosArc) * 30.0 + (c - 0.5) * 4.2;
+          float passed = smoothstep(uRumbleRadius + 2.5, uRumbleRadius - 4.5, arcDist) * step(0.1, uRumbleRadius);
+          float steamBand = exp(-pow((arcDist - uRumbleRadius - 0.8) / 3.6, 2.0)) * step(0.1, uRumbleRadius);
+
+          float steamTex = smoothstep(0.32, 0.76, wispy * 0.6 + c * 0.4);
+          density = clamp(density + steamBand * steamTex * 0.55 + passed * 0.18, 0.0, 1.0);
+
+          vec3 sootCol = mix(vec3(0.04, 0.015, 0.015), vec3(0.24, 0.06, 0.03), lit);
+          cloudCol = mix(cloudCol, sootCol, max(passed * 0.85, uStormMix * 0.45));
+          cloudCol = mix(cloudCol, vec3(0.95, 0.46, 0.22), steamBand * steamTex * 0.65);
+        }
 
         gl_FragColor = vec4(cloudCol, density * 0.74 * uOpacity);
       }
@@ -646,24 +684,39 @@ export function initMapsScene(rootEl, navigate) {
 
   const emberCount = 1200;
   const emberPos = new Float32Array(emberCount * 3);
+  const emberCol = new Float32Array(emberCount * 3);
   const emberMeta = [];
   for (let i = 0; i < emberCount; i++) {
     emberPos[i * 3] = 0;
-    emberPos[i * 3 + 1] = -999;
+    emberPos[i * 3 + 1] = 0;
     emberPos[i * 3 + 2] = 0;
+    const isFront = i < 720;
+    if (isFront) {
+      emberCol[i * 3] = 1.0;
+      emberCol[i * 3 + 1] = 0.54 + Math.random() * 0.30;
+      emberCol[i * 3 + 2] = 0.14 + Math.random() * 0.12;
+    } else {
+      emberCol[i * 3] = 0.92;
+      emberCol[i * 3 + 1] = 0.20 + Math.random() * 0.18;
+      emberCol[i * 3 + 2] = 0.04;
+    }
     emberMeta.push({
-      theta: Math.random() * Math.PI * 2,
-      phi: Math.acos(2 * Math.random() - 1),
-      altitude: Math.random() * 6,
-      speed: 0.4 + Math.random() * 1.1,
+      isFront,
+      az: Math.random() * Math.PI * 2,
+      azDrift: (Math.random() - 0.5) * 0.18,
+      lag: isFront ? (Math.random() - 0.35) * 3.8 : 0.1 + Math.random() * 0.88,
+      altitude: Math.random() * 5.2,
+      speed: 0.45 + Math.random() * 1.15,
+      phase: Math.random() * Math.PI * 2,
     });
   }
   const emberGeo = new THREE.BufferGeometry();
   emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  emberGeo.setAttribute('color', new THREE.BufferAttribute(emberCol, 3));
   const emberMat = new THREE.PointsMaterial({
-    color: 0xff5511,
-    size: 1.8,
+    size: 1.85,
     map: glowTex,
+    vertexColors: true,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -672,13 +725,46 @@ export function initMapsScene(rootEl, navigate) {
   const emberSystem = new THREE.Points(emberGeo, emberMat);
   globeGroup.add(emberSystem);
 
+  // Foreground Space Ash & Ember Snow
+  const ashCount = 420;
+  const ashPos = new Float32Array(ashCount * 3);
+  const ashMeta = [];
+  for (let i = 0; i < ashCount; i++) {
+    ashPos[i * 3] = (Math.random() - 0.5) * 190;
+    ashPos[i * 3 + 1] = (Math.random() - 0.5) * 120;
+    ashPos[i * 3 + 2] = 25 + Math.random() * 88;
+    ashMeta.push({
+      vx: (Math.random() - 0.5) * 1.4,
+      vy: 1.2 + Math.random() * 2.6,
+      vz: (Math.random() - 0.5) * 1.2,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+  const ashGeo = new THREE.BufferGeometry();
+  ashGeo.setAttribute('position', new THREE.BufferAttribute(ashPos, 3));
+  const ashMat = new THREE.PointsMaterial({
+    color: 0xff6b3d,
+    size: 0.9,
+    map: glowTex,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const ashSystem = new THREE.Points(ashGeo, ashMat);
+  scene.add(ashSystem);
+
+  // Coordinate Paths Tree (rooted on Paradis Island once paradisVec is computed)
   const pathsGroup = new THREE.Group();
+  const pathsSpin = new THREE.Group();
   pathsGroup.visible = false;
-  scene.add(pathsGroup);
+  pathsGroup.add(pathsSpin);
+  globeGroup.add(pathsGroup);
+
   const pTrunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(10, 32, 1000, 32, 1, true),
+    new THREE.CylinderGeometry(3.2, 11, 780, 32, 1, true),
     new THREE.MeshBasicMaterial({
-      color: 0xbb66ff,
+      color: 0xb86bff,
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -686,19 +772,39 @@ export function initMapsScene(rootEl, navigate) {
       depthWrite: false,
     })
   );
-  pTrunk.position.y = 400;
-  pathsGroup.add(pTrunk);
+  pTrunk.position.y = 385;
+  pathsSpin.add(pTrunk);
 
-  const pThreadMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0, blending: THREE.AdditiveBlending });
+  const pCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.1, 4.2, 740, 24, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xfff1a8,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  pCore.position.y = 365;
+  pathsSpin.add(pCore);
+
+  const pThreadMat = new THREE.MeshBasicMaterial({
+    color: 0xffe066,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
   for (let i = 0; i < 80; i++) {
     const ang = Math.random() * Math.PI * 2;
     const pts = [
-      new THREE.Vector3(Math.cos(ang) * 18, -50, Math.sin(ang) * 18),
-      new THREE.Vector3(Math.cos(ang) * 9, 100 + Math.random() * 100, Math.sin(ang) * 9),
-      new THREE.Vector3(Math.cos(ang) * (200 + Math.random() * 500), 600 + Math.random() * 600, Math.sin(ang) * (200 + Math.random() * 500)),
+      new THREE.Vector3(Math.cos(ang) * 2.5, -2, Math.sin(ang) * 2.5),
+      new THREE.Vector3(Math.cos(ang) * 8, 60 + Math.random() * 80, Math.sin(ang) * 8),
+      new THREE.Vector3(Math.cos(ang) * (130 + Math.random() * 240), 320 + Math.random() * 380, Math.sin(ang) * (130 + Math.random() * 240)),
     ];
-    const tMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 36, 0.7, 10, false), pThreadMat);
-    pathsGroup.add(tMesh);
+    const tMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 36, 0.55, 8, false), pThreadMat);
+    pathsSpin.add(tMesh);
   }
 
   // --- 9. REGION NODES, LABELS, FLEET ARCS & MEMORY SHARDS ---
@@ -759,6 +865,13 @@ export function initMapsScene(rootEl, navigate) {
 
   const paradisVec = latLonToVector3(regionData[0].lat, regionData[0].lon, radius);
   globeUniforms.uParadisPos.value.copy(paradisVec);
+  const pAxis = paradisVec.clone().normalize();
+  const pRef = Math.abs(pAxis.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  const pU = new THREE.Vector3().crossVectors(pRef, pAxis).normalize();
+  const pV = new THREE.Vector3().crossVectors(pAxis, pU).normalize();
+  pathsGroup.position.copy(paradisVec);
+  pathsGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pAxis);
+  pathsGroup.scale.set(0.08, 0.005, 0.08);
   const marleyVec = latLonToVector3(regionData[1].lat, regionData[1].lon, radius + 1);
   const midEastVec = latLonToVector3(regionData[2].lat, regionData[2].lon, radius + 1);
 
@@ -811,10 +924,63 @@ export function initMapsScene(rootEl, navigate) {
   }
 
   // --- 10. WEB AUDIO & INTERACTIONS ---
-  let audioCtx, rumbleOsc, rumbleGain;
+  let audioCtx, rumbleOsc, rumbleSub, rumbleGain, rumbleNoiseBuf;
   function initAudio() {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!rumbleNoiseBuf) {
+      const len = audioCtx.sampleRate * 0.6;
+      rumbleNoiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const dat = rumbleNoiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) dat[i] = Math.random() * 2 - 1;
+    }
+  }
+  function playCoordinateChime() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    [220, 330, 554.37].forEach((freq, idx) => {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.015, now + 2.2);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(idx === 0 ? 0.09 : 0.045, now + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 2.6);
+      osc.connect(g).connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 2.65);
+    });
+  }
+  function playTitanFootstep() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const thud = audioCtx.createOscillator();
+    const thudGain = audioCtx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(60, now);
+    thud.frequency.exponentialRampToValueAtTime(22, now + 0.45);
+    thudGain.gain.setValueAtTime(0.001, now);
+    thudGain.gain.linearRampToValueAtTime(0.32, now + 0.035);
+    thudGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.65);
+    thud.connect(thudGain).connect(audioCtx.destination);
+    thud.start(now);
+    thud.stop(now + 0.68);
+
+    if (rumbleNoiseBuf) {
+      const nSrc = audioCtx.createBufferSource();
+      nSrc.buffer = rumbleNoiseBuf;
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(140, now);
+      lp.frequency.exponentialRampToValueAtTime(48, now + 0.55);
+      const nGain = audioCtx.createGain();
+      nGain.gain.setValueAtTime(0.001, now);
+      nGain.gain.linearRampToValueAtTime(0.14, now + 0.04);
+      nGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.6);
+      nSrc.connect(lp).connect(nGain).connect(audioCtx.destination);
+      nSrc.start(now);
+    }
   }
   function playRadio() {
     if (!audioCtx) return;
@@ -988,53 +1154,114 @@ export function initMapsScene(rootEl, navigate) {
   };
   bioBtn.addEventListener('click', onBioToggle);
 
+  const rumbleState = {
+    speed: 0,
+    cloudSpeed: 0.014,
+    tremorStrength: 0,
+    pathsPulse: 0,
+  };
+  let lastStepTime = -999;
+
   const triggerBtn = q('btn-trigger');
   const onTriggerRumbling = () => {
     initAudio();
-    triggerBtn.style.display = 'none';
     isRumbling = true;
+    rootEl.classList.add('is-rumbling');
+    triggerBtn.style.pointerEvents = 'none';
+    gsap.to(triggerBtn, { opacity: 0, y: 12, duration: 0.7, ease: 'power2.in', onComplete: () => (triggerBtn.style.display = 'none') });
     dataPanel.classList.remove('active');
     labelsContainer.style.opacity = '0';
     nodes.forEach((n) => (n.visible = false));
     fleetGroup.visible = false;
     if (isBioMode) bioBtn.click();
-    bioBtn.style.display = 'none';
+    gsap.to(bioBtn, { opacity: 0, duration: 0.6, onComplete: () => (bioBtn.style.display = 'none') });
 
-    rumbleOsc = audioCtx.createOscillator();
-    rumbleOsc.type = 'sawtooth';
-    rumbleOsc.frequency.setValueAtTime(30, audioCtx.currentTime);
-    rumbleGain = audioCtx.createGain();
-    rumbleGain.gain.setValueAtTime(0, audioCtx.currentTime);
-    rumbleGain.gain.linearRampToValueAtTime(0.45, audioCtx.currentTime + 3);
-    rumbleOsc.connect(rumbleGain).connect(audioCtx.destination);
-    rumbleOsc.start();
-
-    q('warning-overlay').classList.add('active');
     counterEl.classList.add('critical');
-    q('event-status').innerText = 'THE RUMBLING';
-    q('event-status').style.color = 'var(--neon-red)';
-    q('status-dot').style.backgroundColor = 'var(--neon-red)';
-    q('status-dot').style.boxShadow = '0 0 10px var(--neon-red)';
+    q('event-status').innerText = 'COORDINATE AWAKENING';
+    q('event-status').style.color = '#ffe066';
+    q('status-dot').style.backgroundColor = '#ffe066';
+    q('status-dot').style.boxShadow = '0 0 12px #ffe066';
     q('landmass-dot').style.backgroundColor = 'var(--neon-red)';
 
-    gsap.to(starUniforms.uOpacity, { value: 0.25, duration: 2.5 });
-    gsap.to(satRing1.material, { opacity: 0, duration: 1.5 });
-    gsap.to(satRing2.material, { opacity: 0, duration: 1.5 });
-    gsap.to(atmosUniforms.uGlowColor.value, { r: 0.95, g: 0.14, b: 0.05, duration: 2.5 });
-    gsap.to(atmosUniforms.uIntensity, { value: 1.25, duration: 2.5 });
-    gsap.to(emberMat, { opacity: 0.85, duration: 2.5 });
-    if (bloomPass) {
-      gsap.to(bloomPass, { strength: 0.65, threshold: 0.72, duration: 2.5 });
-    }
+    // Hero framing on Paradis (three-quarter view so the Paths pillar projects across space)
+    const heroAim = new THREE.Vector3(0.24, 0.14, 0.96).normalize();
+    const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(pAxis, heroAim));
+    gsap.to(globeGroup.rotation, { x: euler.x, y: euler.y, z: euler.z, duration: 3.4, ease: 'power3.inOut' });
+    gsap.to(camera.position, { x: 0, y: -2, z: 108, duration: 3.8, ease: 'power3.inOut' });
 
-    pathsGroup.visible = true;
-    gsap.to(pTrunk.material, { opacity: 0.14, duration: 3 });
-    gsap.to(pThreadMat, { opacity: 0.35, duration: 3 });
+    gsap.to(starUniforms.uOpacity, { value: 0.28, duration: 3.0 });
+    gsap.to(satRing1.material, { opacity: 0, duration: 1.6 });
+    gsap.to(satRing2.material, { opacity: 0, duration: 1.6 });
 
-    const targetPos = paradisVec.clone().normalize();
-    const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(targetPos, new THREE.Vector3(0, 0, 1)));
-    gsap.to(globeGroup.rotation, { x: euler.x, y: euler.y, z: euler.z, duration: 3, ease: 'power2.inOut' });
-    gsap.to(camera.position, { x: 0, y: 0, z: 112, duration: 3.5, ease: 'power2.inOut' });
+    // Act 1: Coordinate Paths lightning flash & towering Paths tree eruption
+    const pathsFlash = q('paths-flash');
+    addTimeout(() => {
+      playCoordinateChime();
+      if (pathsFlash) {
+        gsap.to(pathsFlash, {
+          opacity: 0.9,
+          duration: 0.18,
+          ease: 'power2.out',
+          onComplete: () => gsap.to(pathsFlash, { opacity: 0, duration: 2.0, ease: 'power2.out' }),
+        });
+      }
+      pathsGroup.visible = true;
+      gsap.to(pathsGroup.scale, { x: 1, y: 1, z: 1, duration: 2.4, ease: 'expo.out' });
+      gsap.to(pTrunk.material, { opacity: 0.22, duration: 2.2, ease: 'power2.out' });
+      gsap.to(pCore.material, { opacity: 0.42, duration: 1.8, ease: 'power2.out' });
+      gsap.to(pThreadMat, { opacity: 0.46, duration: 2.4, ease: 'power2.out' });
+      gsap.to(rumbleState, { pathsPulse: 1, duration: 2.0 });
+    }, 450);
+
+    // Act 2: Unhardening, Crimson Storm Clouds, Marching Footsteps & Steam Ignition
+    addTimeout(() => {
+      q('event-status').innerText = 'THE RUMBLING';
+      q('event-status').style.color = 'var(--neon-red)';
+      q('status-dot').style.backgroundColor = 'var(--neon-red)';
+      q('status-dot').style.boxShadow = '0 0 12px var(--neon-red)';
+      q('warning-overlay').classList.add('active');
+
+      // Deep cinematic sub-bass drone
+      const now = audioCtx.currentTime;
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(85, now);
+      lp.frequency.linearRampToValueAtTime(165, now + 5.0);
+
+      rumbleGain = audioCtx.createGain();
+      rumbleGain.gain.setValueAtTime(0.0001, now);
+      rumbleGain.gain.linearRampToValueAtTime(0.32, now + 3.8);
+
+      rumbleOsc = audioCtx.createOscillator();
+      rumbleOsc.type = 'sawtooth';
+      rumbleOsc.frequency.setValueAtTime(36, now);
+
+      rumbleSub = audioCtx.createOscillator();
+      rumbleSub.type = 'sine';
+      rumbleSub.frequency.setValueAtTime(28, now);
+
+      rumbleOsc.connect(lp).connect(rumbleGain).connect(audioCtx.destination);
+      rumbleSub.connect(rumbleGain);
+      rumbleOsc.start(now);
+      rumbleSub.start(now);
+
+      const fireStep = () => {
+        lastStepTime = clock.getElapsedTime();
+        playTitanFootstep();
+      };
+      fireStep();
+      addInterval(fireStep, 1220);
+
+      gsap.to(atmosUniforms.uGlowColor.value, { r: 0.92, g: 0.12, b: 0.04, duration: 3.5, ease: 'power2.inOut' });
+      gsap.to(atmosUniforms.uIntensity, { value: 1.22, duration: 3.5 });
+      gsap.to(cloudMat.uniforms.uStormMix, { value: 1, duration: 5.0, ease: 'power2.inOut' });
+      gsap.to(emberMat, { opacity: 0.92, duration: 2.5 });
+      gsap.to(ashMat, { opacity: 0.56, duration: 4.0 });
+      if (bloomPass) {
+        gsap.to(bloomPass, { strength: 0.54, threshold: 0.78, duration: 3.0 });
+      }
+      gsap.to(rumbleState, { speed: 2.65, cloudSpeed: 0.04, tremorStrength: 0.24, duration: 4.5, ease: 'power2.inOut' });
+    }, 2600);
 
     const speech = [
       'Hear me, all Subjects of Ymir.',
@@ -1052,24 +1279,33 @@ export function initMapsScene(rootEl, navigate) {
     function showNextSubtitle() {
       if (sIdx < speech.length) {
         broadcastEl.innerText = speech[sIdx];
-        gsap.to(broadcastEl, {
-          opacity: 1,
-          duration: 0.5,
-          onComplete: () => {
-            gsap.to(broadcastEl, {
-              opacity: 0,
-              duration: 0.5,
-              delay: 3.5,
-              onComplete: () => {
-                sIdx++;
-                showNextSubtitle();
-              },
-            });
-          },
-        });
+        gsap.killTweensOf(broadcastEl);
+        gsap.fromTo(
+          broadcastEl,
+          { opacity: 0, scale: 0.95 },
+          {
+            opacity: 1,
+            scale: 1,
+            duration: 0.85,
+            ease: 'power2.out',
+            onComplete: () => {
+              gsap.to(broadcastEl, {
+                opacity: 0,
+                scale: 1.03,
+                duration: 0.75,
+                delay: 3.1,
+                ease: 'power2.in',
+                onComplete: () => {
+                  sIdx++;
+                  showNextSubtitle();
+                },
+              });
+            },
+          }
+        );
       }
     }
-    addTimeout(showNextSubtitle, 2800);
+    addTimeout(showNextSubtitle, 2200);
   };
   triggerBtn.addEventListener('click', onTriggerRumbling);
 
@@ -1176,29 +1412,93 @@ export function initMapsScene(rootEl, navigate) {
         }
       }
     } else {
-      globeGroup.rotation.y += delta * 0.02;
-      clouds.rotation.y += delta * 0.036;
-      rumblingRadius += delta * 3.0;
-      globeUniforms.uRumbleRadius.value = rumblingRadius;
+      globeGroup.rotation.y += delta * 0.016;
+      clouds.rotation.y += delta * rumbleState.cloudSpeed;
+
+      const maxArc = Math.PI * radius;
+      if (rumbleState.speed > 0 && rumblingRadius < maxArc + 4.0) {
+        rumblingRadius = Math.min(rumblingRadius + delta * rumbleState.speed, maxArc + 4.0);
+        globeUniforms.uRumbleRadius.value = rumblingRadius;
+      }
+
+      if (pathsGroup.visible) {
+        pathsSpin.rotation.y += delta * 0.085;
+        if (rumbleState.pathsPulse > 0.2) {
+          const shimmer = 0.85 + 0.15 * Math.sin(t * 3.2);
+          pCore.material.opacity = 0.42 * shimmer * rumbleState.pathsPulse;
+          pThreadMat.opacity = 0.46 * (0.88 + 0.12 * Math.sin(t * 2.1 + 1.1)) * rumbleState.pathsPulse;
+        }
+      }
 
       const eArr = emberGeo.attributes.position.array;
       for (let i = 0; i < emberCount; i++) {
         const m = emberMeta[i];
-        m.altitude += delta * m.speed * 3.2;
-        if (m.altitude > 7.5) m.altitude = 0.2;
-        const r = radius + 0.6 + m.altitude;
-        eArr[i * 3] = r * Math.sin(m.phi) * Math.cos(m.theta);
-        eArr[i * 3 + 1] = r * Math.cos(m.phi);
-        eArr[i * 3 + 2] = r * Math.sin(m.phi) * Math.sin(m.theta);
+        m.altitude += delta * m.speed * 2.8;
+        if (m.altitude > 5.8) m.altitude = 0.15;
+
+        if (rumblingRadius < 0.6) {
+          eArr[i * 3] = 0;
+          eArr[i * 3 + 1] = 0;
+          eArr[i * 3 + 2] = 0;
+          continue;
+        }
+
+        const arc = m.isFront
+          ? rumblingRadius + m.lag + Math.sin(t * 1.4 + m.phase) * 0.75
+          : rumblingRadius * m.lag;
+
+        if (arc <= 0.1 || arc >= maxArc) {
+          eArr[i * 3] = 0;
+          eArr[i * 3 + 1] = 0;
+          eArr[i * 3 + 2] = 0;
+          continue;
+        }
+
+        const ang = arc / radius;
+        const sinA = Math.sin(ang);
+        const cosA = Math.cos(ang);
+        const az = m.az + t * m.azDrift;
+        const cosZ = Math.cos(az);
+        const sinZ = Math.sin(az);
+        const r = radius + 0.35 + m.altitude;
+
+        eArr[i * 3] = r * (pAxis.x * cosA + (pU.x * cosZ + pV.x * sinZ) * sinA);
+        eArr[i * 3 + 1] = r * (pAxis.y * cosA + (pU.y * cosZ + pV.y * sinZ) * sinA);
+        eArr[i * 3 + 2] = r * (pAxis.z * cosA + (pU.z * cosZ + pV.z * sinZ) * sinA);
       }
       emberGeo.attributes.position.needsUpdate = true;
 
-      controls.target.set(Math.sin(t * 37) * 0.16, Math.cos(t * 43) * 0.16, 0);
+      if (ashMat.opacity > 0.01) {
+        const aArr = ashGeo.attributes.position.array;
+        for (let i = 0; i < ashCount; i++) {
+          const am = ashMeta[i];
+          aArr[i * 3] += (am.vx + Math.sin(t * 0.8 + am.phase) * 1.1) * delta;
+          aArr[i * 3 + 1] += am.vy * delta;
+          aArr[i * 3 + 2] += am.vz * delta;
+          if (aArr[i * 3 + 1] > 60) {
+            aArr[i * 3 + 1] = -60;
+            aArr[i * 3] = (Math.random() - 0.5) * 190;
+          }
+        }
+        ashGeo.attributes.position.needsUpdate = true;
+      }
 
-      const percentage = Math.min((Math.PI * Math.pow(rumblingRadius, 2)) / (4 * Math.PI * Math.pow(radius, 2)), 1);
+      // Smooth Colossal Footstep damped sinusoidal camera tremor
+      const stepAge = t - lastStepTime;
+      if (stepAge >= 0 && stepAge < 1.1 && rumbleState.tremorStrength > 0.01) {
+        const decay = Math.exp(-stepAge * 4.4);
+        const ty = Math.sin(stepAge * 26) * rumbleState.tremorStrength * decay;
+        const tx = Math.cos(stepAge * 19) * rumbleState.tremorStrength * 0.45 * decay;
+        controls.target.set(tx, ty, 0);
+      } else {
+        controls.target.lerp(ORIGIN, Math.min(1, delta * 8));
+      }
+
+      const theta = Math.min(rumblingRadius / radius, Math.PI);
+      const percentage = Math.min((1 - Math.cos(theta)) * 0.5, 1);
       landmassEl.innerText = (percentage * 100).toFixed(2) + '%';
       if (percentage > 0) {
-        let currentPop = globalPopulation * (1 - Math.pow(percentage, 1.2));
+        const currentPop = globalPopulation * (1 - Math.pow(percentage, 1.18));
         counterEl.innerText = formatNumber(Math.max(currentPop, 0));
         if (currentPop <= 0 && counterEl.innerText !== '0') counterEl.innerText = '0';
       }
@@ -1222,12 +1522,25 @@ export function initMapsScene(rootEl, navigate) {
   return () => {
     if (animId) cancelAnimationFrame(animId);
     timeouts.forEach((id) => clearTimeout(id));
+    intervals.forEach((id) => clearInterval(id));
     gsap.killTweensOf(camera.position);
     gsap.killTweensOf(camera);
     gsap.killTweensOf(globeGroup.rotation);
     gsap.killTweensOf(globeUniforms.uBioMix);
     gsap.killTweensOf(cloudMat.uniforms.uOpacity);
+    gsap.killTweensOf(cloudMat.uniforms.uStormMix);
+    gsap.killTweensOf(pathsGroup.scale);
+    gsap.killTweensOf(pTrunk.material);
+    gsap.killTweensOf(pCore.material);
+    gsap.killTweensOf(pThreadMat);
+    gsap.killTweensOf(rumbleState);
+    gsap.killTweensOf(emberMat);
+    gsap.killTweensOf(ashMat);
     gsap.killTweensOf(q('broadcast-text'));
+    gsap.killTweensOf(q('paths-flash'));
+    gsap.killTweensOf(triggerBtn);
+    gsap.killTweensOf(bioBtn);
+    rootEl.classList.remove('is-rumbling');
 
     controls.removeEventListener('start', onControlStart);
     controls.removeEventListener('end', onControlEnd);

@@ -21,6 +21,7 @@ export default function MapsPage() {
       <div className="cinematic-bar-bottom"></div>
       <div className="scanlines"></div>
       <div id="warning-overlay"></div>
+      <div id="paths-flash"></div>
       <div id="warp-flash"></div>
 
       <div id="shard-flash">
