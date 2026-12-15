@@ -36,6 +36,9 @@ export default function ParadisMapPage() {
           <button id="defcon-btn" className="interactive btn-defcon">
             [ DEFCON 1 // NORMAL ]
           </button>
+          <Link to="/maps" className="interactive btn-return">
+            GLOBAL FEED
+          </Link>
           <Link to="/" className="interactive btn-return">
             ← ABORT &amp; RETURN
           </Link>

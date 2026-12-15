@@ -42,14 +42,22 @@ export default function MapsPage() {
       </div>
 
       {/* Top Right: Navigation & Toggles */}
-      <div className="ui-layer absolute top-8 right-8 flex flex-col items-end gap-4 interactive">
+      <div className="ui-layer absolute top-8 right-8 flex flex-col items-end gap-3 interactive">
         <Link to="/" className="btn-minimal">
           <span>RETURN TO ARCHIVES</span>
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
           </svg>
         </Link>
-        <button id="btn-biometrics" className="btn-minimal text-[var(--holo-yellow)] mt-2">
+        <div className="flex items-center gap-4 mt-1">
+          <Link to="/paradis-map" className="btn-minimal text-[var(--neon-red)]">
+            <span>[ PARADIS RADAR ]</span>
+          </Link>
+          <Link to="/marley-map" className="btn-minimal text-[var(--hud-cyan)]">
+            <span>[ MARLEY RADAR ]</span>
+          </Link>
+        </div>
+        <button id="btn-biometrics" className="btn-minimal text-[var(--holo-yellow)] mt-1">
           <span>[ TOGGLE BIOMETRICS ]</span>
         </button>
       </div>

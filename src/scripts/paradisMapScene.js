@@ -225,7 +225,7 @@ export function initParadisMapScene(rootEl, navigate) {
   let bloomPass = null;
   try {
     const renderScene = new RenderPass(scene, camera);
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.7, 0.45, 0.72);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.4, 0.82);
     composer = new EffectComposer(renderer);
     composer.setPixelRatio(dpr);
     composer.addPass(renderScene);
@@ -639,7 +639,8 @@ export function initParadisMapScene(rootEl, navigate) {
   function onMouseMove(event) {
     mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
     mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
-    reticle.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0) translate(-50%, -50%)`;
+    reticle.style.setProperty('--rx', `${event.clientX}px`);
+    reticle.style.setProperty('--ry', `${event.clientY}px`);
     raycaster.setFromCamera(mouse, camera);
     const intersects = raycaster.intersectObjects(nodeGroup.children, true);
     if (intersects.length > 0) {

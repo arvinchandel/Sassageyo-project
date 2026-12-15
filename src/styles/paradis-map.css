@@ -2,30 +2,117 @@
     --radar-red: #ff1a1a;
     --radar-dark: #3a0000;
     --hud-cyan: #00ffff;
-    --bg-void: #050505;
+    --bg-void: #050507;
 }
 
-.page-paradis-map { margin: 0; overflow: hidden; background-color: var(--bg-void); font-family: 'Share Tech Mono', monospace; color: var(--hud-cyan); user-select: none; min-height: 100vh; width: 100%; }
+.page-paradis-map {
+    margin: 0;
+    overflow: hidden;
+    background-color: var(--bg-void);
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--hud-cyan);
+    user-select: none;
+    min-height: 100vh;
+    width: 100%;
+    animation: paradisFadeIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes paradisFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
 .page-paradis-map #map-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
-.page-paradis-map .crt-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.2) 50%), radial-gradient(circle, rgba(0,0,0,0) 60%, rgba(0,0,0,0.8) 100%); background-size: 100% 4px, 100% 100%; z-index: 10; pointer-events: none; transition: background 0.5s; }
-.page-paradis-map .crt-overlay.defcon { background: linear-gradient(rgba(255, 0, 0, 0.1) 50%, rgba(0, 0, 0, 0.3) 50%), radial-gradient(circle, rgba(255,0,0,0.1) 40%, rgba(50,0,0,0.9) 100%); background-size: 100% 4px, 100% 100%; }
+.page-paradis-map .crt-overlay {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.18) 50%), radial-gradient(circle, rgba(0,0,0,0) 58%, rgba(0,0,0,0.82) 100%);
+    background-size: 100% 4px, 100% 100%;
+    z-index: 10;
+    pointer-events: none;
+    transition: background 0.5s ease;
+}
+.page-paradis-map .crt-overlay.defcon {
+    background: linear-gradient(rgba(255, 0, 0, 0.1) 50%, rgba(0, 0, 0, 0.28) 50%), radial-gradient(circle, rgba(255,0,0,0.1) 40%, rgba(50,0,0,0.9) 100%);
+    background-size: 100% 4px, 100% 100%;
+}
 .page-paradis-map .ui-layer { position: absolute; z-index: 30; pointer-events: none; }
 .page-paradis-map .interactive { pointer-events: auto; }
-.page-paradis-map .top-bar { top: 0; left: 0; width: 100%; padding: 1.5rem 2rem; display: flex; justify-content: space-between; align-items: center; background: linear-gradient(to bottom, rgba(5,5,5,0.9), transparent); }
-.page-paradis-map #data-panel { position: absolute; right: -500px; top: 50%; transform: translateY(-50%); width: 400px; background: rgba(5, 5, 5, 0.85); border: 1px solid var(--radar-red); box-shadow: 0 0 20px rgba(255, 26, 26, 0.2), inset 0 0 30px rgba(255, 26, 26, 0.1); backdrop-filter: blur(10px); padding: 2rem; transition: right 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.page-paradis-map #data-panel.active { right: 40px; }
-.page-paradis-map .tech-border { position: relative; } .page-paradis-map .tech-border::before { content: ''; position: absolute; top: -1px; left: -1px; width: 20px; height: 2px; background: var(--hud-cyan); } .page-paradis-map .tech-border::after { content: ''; position: absolute; bottom: -1px; right: -1px; width: 20px; height: 2px; background: var(--hud-cyan); }
-.page-paradis-map #target-reticle { position: absolute; width: 60px; height: 60px; border: 1px solid var(--hud-cyan); border-radius: 50%; transform: translate(-50%, -50%) scale(0); pointer-events: none; z-index: 15; opacity: 0; transition: opacity 0.2s, transform 0.3s ease-out; }
+.page-paradis-map .top-bar { top: 0; left: 0; width: 100%; padding: 1.5rem 2rem; display: flex; justify-content: space-between; align-items: center; background: linear-gradient(to bottom, rgba(5,5,7,0.92), transparent); }
+
+/* GPU-Composited Slide-In Tactical Panel */
+.page-paradis-map #data-panel {
+    position: absolute;
+    right: 40px;
+    top: 50%;
+    transform: translate3d(520px, -50%, 0);
+    width: 400px;
+    background: rgba(5, 7, 10, 0.85);
+    border: 1px solid var(--radar-red);
+    box-shadow: 0 0 28px rgba(255, 26, 26, 0.25), inset 0 0 32px rgba(255, 26, 26, 0.12);
+    backdrop-filter: blur(14px);
+    padding: 2rem;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+.page-paradis-map #data-panel.active {
+    transform: translate3d(0, -50%, 0);
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.page-paradis-map .tech-border { position: relative; }
+.page-paradis-map .tech-border::before { content: ''; position: absolute; top: -1px; left: -1px; width: 20px; height: 2px; background: var(--hud-cyan); }
+.page-paradis-map .tech-border::after { content: ''; position: absolute; bottom: -1px; right: -1px; width: 20px; height: 2px; background: var(--hud-cyan); }
+
+/* GPU Reticle tracking via --rx / --ry */
+.page-paradis-map #target-reticle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 60px;
+    height: 60px;
+    border: 1px solid var(--hud-cyan);
+    border-radius: 50%;
+    transform: translate3d(var(--rx, -200px), var(--ry, -200px), 0) translate(-50%, -50%) scale(0);
+    pointer-events: none;
+    z-index: 15;
+    opacity: 0;
+    transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+}
 .page-paradis-map #target-reticle::before, .page-paradis-map #target-reticle::after { content: ''; position: absolute; background: var(--hud-cyan); }
-.page-paradis-map #target-reticle::before { top: 50%; left: -10px; right: -10px; height: 1px; transform: translateY(-50%); } .page-paradis-map #target-reticle::after { left: 50%; top: -10px; bottom: -10px; width: 1px; transform: translateX(-50%); }
-.page-paradis-map #target-reticle.active { opacity: 1; transform: translate(-50%, -50%) scale(1); animation: spin 4s linear infinite; }
-@keyframes spin { 100% { transform: translate(-50%, -50%) scale(1) rotate(360deg); } }
+.page-paradis-map #target-reticle::before { top: 50%; left: -10px; right: -10px; height: 1px; transform: translateY(-50%); }
+.page-paradis-map #target-reticle::after { left: 50%; top: -10px; bottom: -10px; width: 1px; transform: translateX(-50%); }
+.page-paradis-map #target-reticle.active {
+    opacity: 1;
+    transform: translate3d(var(--rx, -200px), var(--ry, -200px), 0) translate(-50%, -50%) scale(1);
+    animation: paradisSpin 4s linear infinite;
+}
+@keyframes paradisSpin {
+    from { transform: translate3d(var(--rx, -200px), var(--ry, -200px), 0) translate(-50%, -50%) scale(1) rotate(0deg); }
+    to { transform: translate3d(var(--rx, -200px), var(--ry, -200px), 0) translate(-50%, -50%) scale(1) rotate(360deg); }
+}
+
 .page-paradis-map .btn-return { font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 2px; color: var(--hud-cyan); border: 1px solid var(--hud-cyan); padding: 8px 16px; transition: all 0.3s; cursor: pointer; background: rgba(0, 255, 255, 0.05); }
-.page-paradis-map .btn-return:hover { background: var(--hud-cyan); color: black; box-shadow: 0 0 15px var(--hud-cyan); }
+.page-paradis-map .btn-return:hover { background: var(--hud-cyan); color: black; box-shadow: 0 0 18px var(--hud-cyan); }
 .page-paradis-map .btn-defcon { font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 2px; color: #ff1a1a; border: 1px solid #ff1a1a; padding: 8px 16px; transition: all 0.3s; cursor: pointer; background: rgba(255, 26, 26, 0.1); }
-.page-paradis-map .btn-defcon:hover, .page-paradis-map .btn-defcon.active { background: #ff1a1a; color: black; box-shadow: 0 0 20px #ff1a1a; }
+.page-paradis-map .btn-defcon:hover, .page-paradis-map .btn-defcon.active { background: #ff1a1a; color: black; box-shadow: 0 0 22px #ff1a1a; }
+
 .page-paradis-map .cursor { display: inline-block; width: 8px; height: 15px; background-color: var(--radar-red); animation: blink 1s step-end infinite; margin-left: 4px; vertical-align: middle; }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 .page-paradis-map::-webkit-scrollbar { width: 4px; } .page-paradis-map::-webkit-scrollbar-track { background: transparent; } .page-paradis-map::-webkit-scrollbar-thumb { background: var(--radar-red); }
 .page-paradis-map #labels-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 5; pointer-events: none; overflow: hidden; }
-.page-paradis-map .map-label { position: absolute; top: 0; left: 0; transform: translate(-50%, -50%); font-family: 'Share Tech Mono', monospace; pointer-events: none; text-shadow: 0 0 5px black, 0 0 10px black, 0 0 20px black; transition: opacity 0.1s; white-space: nowrap; }
+.page-paradis-map .map-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    font-family: 'Share Tech Mono', monospace;
+    pointer-events: none;
+    text-shadow: 0 0 6px black, 0 0 12px black, 0 0 22px black;
+    transition: opacity 0.15s ease;
+    white-space: nowrap;
+    will-change: transform, opacity;
+}

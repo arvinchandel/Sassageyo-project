@@ -61,7 +61,7 @@ const mapData = [
     name: 'Paradis Island',
     defense: 'UNKNOWN / COLOSSAL THREAT',
     status: 'ISOLATED ENEMY',
-    color: 0xff0000,
+    color: 0xff1a1a,
     x: 550,
     z: 0,
     desc: 'The island of devils. Protected by three walls and millions of Colossal Titans. Proceed with extreme caution.',
@@ -98,22 +98,27 @@ export function initMarleyMapScene(rootEl, navigate) {
 
   const container = q('map-container');
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x010408, 0.0018);
+  scene.fog = new THREE.FogExp2(0x010408, 0.0017);
 
   const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 2000);
   camera.position.set(-80, 280, 320);
   camera.lookAt(0, 0, 0);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setPixelRatio(dpr);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
   container.appendChild(renderer.domElement);
 
-  let composer;
+  let composer = null;
+  let bloomPass = null;
   try {
     const renderScene = new RenderPass(scene, camera);
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.0, 0.2, 0.85);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.45, 0.35, 0.82);
     composer = new EffectComposer(renderer);
+    composer.setPixelRatio(dpr);
     composer.addPass(renderScene);
     composer.addPass(bloomPass);
   } catch {
@@ -122,22 +127,47 @@ export function initMarleyMapScene(rootEl, navigate) {
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.05;
-  controls.maxPolarAngle = Math.PI / 2 - 0.1;
-  controls.minDistance = 50;
+  controls.dampingFactor = 0.06;
+  controls.rotateSpeed = 0.7;
+  controls.zoomSpeed = 0.85;
+  controls.maxPolarAngle = Math.PI / 2 - 0.08;
+  controls.minDistance = 55;
   controls.maxDistance = 1000;
 
   const gridHelper = new THREE.GridHelper(1400, 70, 0x0077ff, 0x002255);
   gridHelper.position.y = -2;
   scene.add(gridHelper);
 
-  const sweepGeo = new THREE.CircleGeometry(1200, 64, 0, Math.PI / 8);
-  const sweepMat = new THREE.MeshBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.15, side: THREE.DoubleSide, depthWrite: false });
+  // Smooth Gradient Radar Sweep Shader
+  const sweepGeo = new THREE.CircleGeometry(1200, 64);
+  const sweepMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(0x00ffff) }, uTime: { value: 0 } },
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        vec2 uv = vUv - vec2(0.5);
+        float dist = length(uv);
+        float angle = atan(uv.y, uv.x);
+        float normA = (angle + 3.14159265) / 6.2831853;
+        float sweep = fract(normA + uTime * 0.14);
+        float beam = smoothstep(0.0, 0.12, sweep) * (1.0 - smoothstep(0.115, 0.12, sweep));
+        beam *= smoothstep(0.5, 0.44, dist);
+        gl_FragColor = vec4(uColor, beam * 0.22);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
   const radarSweep = new THREE.Mesh(sweepGeo, sweepMat);
   radarSweep.rotation.x = -Math.PI / 2;
   radarSweep.position.y = -1;
   scene.add(radarSweep);
 
+  // 3D Marley Landmass
   const landGeo = new THREE.PlaneGeometry(1000, 1400, 50, 70);
   landGeo.rotateX(-Math.PI / 2);
   landGeo.translate(-150, -3, 0);
@@ -150,12 +180,13 @@ export function initMarleyMapScene(rootEl, navigate) {
     landPos.setY(i, elevation);
   }
   landGeo.computeVertexNormals();
-  const landMesh = new THREE.Mesh(landGeo, new THREE.MeshBasicMaterial({ color: 0x02152b, wireframe: true, transparent: true, opacity: 0.8 }));
+  const landMesh = new THREE.Mesh(landGeo, new THREE.MeshBasicMaterial({ color: 0x031a36, wireframe: true, transparent: true, opacity: 0.8 }));
   scene.add(landMesh);
 
+  // Geographical Features
   const mountainGroup = new THREE.Group();
   scene.add(mountainGroup);
-  const mtMat = new THREE.MeshBasicMaterial({ color: 0x0088ff, wireframe: true, transparent: true, opacity: 0.7 });
+  const mtMat = new THREE.MeshBasicMaterial({ color: 0x0088ff, wireframe: true, transparent: true, opacity: 0.72 });
   for (let m = 0; m < 15; m++) {
     const mx = -280 + m * 25 + Math.random() * 15;
     const mz = -400 + m * 55 + Math.random() * 30;
@@ -176,21 +207,41 @@ export function initMarleyMapScene(rootEl, navigate) {
   ];
   const riverCurve = new THREE.CatmullRomCurve3(riverPoints);
   const riverGeo = new THREE.TubeGeometry(riverCurve, 80, 2.5, 8, false);
-  const riverMat = new THREE.MeshBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.8 });
+  const riverMat = new THREE.MeshBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.85 });
   const riverMesh = new THREE.Mesh(riverGeo, riverMat);
   scene.add(riverMesh);
 
-  const oceanGeo = new THREE.PlaneGeometry(600, 1400, 30, 70);
+  // GPU Vertex-Displaced 3D Ocean (Zero per-frame CPU buffer upload!)
+  const oceanUniforms = { uTime: { value: 0 } };
+  const oceanGeo = new THREE.PlaneGeometry(600, 1400, 32, 72);
   oceanGeo.rotateX(-Math.PI / 2);
   oceanGeo.translate(550, -2, 0);
-  const ocean = new THREE.Mesh(oceanGeo, new THREE.MeshBasicMaterial({ color: 0x000a1a, wireframe: true, transparent: true, opacity: 0.8 }));
+  const oceanMat = new THREE.ShaderMaterial({
+    uniforms: oceanUniforms,
+    wireframe: true,
+    transparent: true,
+    vertexShader: `
+      uniform float uTime;
+      varying float vWave;
+      void main() {
+        vec3 pos = position;
+        float w = sin(pos.x * 0.03 + uTime * 1.4) * 2.5 + cos(pos.z * 0.025 + uTime * 1.1) * 2.5;
+        pos.y += w;
+        vWave = w;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying float vWave;
+      void main() {
+        float crest = smoothstep(-3.0, 4.0, vWave);
+        vec3 col = mix(vec3(0.0, 0.07, 0.18), vec3(0.0, 0.45, 0.72), crest);
+        gl_FragColor = vec4(col, 0.72);
+      }
+    `,
+  });
+  const ocean = new THREE.Mesh(oceanGeo, oceanMat);
   scene.add(ocean);
-
-  const oceanVertices = [];
-  const oPosAttribute = oceanGeo.attributes.position;
-  for (let i = 0; i < oPosAttribute.count; i++) {
-    oceanVertices.push({ y: oPosAttribute.getY(i), ang: Math.random() * Math.PI * 2, speed: 0.01 + Math.random() * 0.02 });
-  }
 
   const coastPoints = [new THREE.Vector3(280, 0, -700), new THREE.Vector3(280, 0, 700)];
   const coastLine = new THREE.Line(
@@ -207,11 +258,12 @@ export function initMarleyMapScene(rootEl, navigate) {
     el.className = `map-label ${className}`;
     el.innerHTML = text;
     labelsContainer.appendChild(el);
-    mapLabels.push({ el, pos: position });
+    mapLabels.push({ el, pos: position, lastOpacity: -1 });
   }
   create3DLabel('THE EASTERN OCEAN >>', new THREE.Vector3(450, 10, 0), 'text-[#00ffff] text-xl font-bold tracking-[0.4em] opacity-40');
   create3DLabel('MARLEYAN CONTINENT', new THREE.Vector3(-300, 10, 0), 'text-[#0077ff] text-3xl font-bold tracking-[0.5em] opacity-40');
 
+  // InstancedMesh Cities
   function createInstancedCity(x, z, count, boxWidth, boxHeightMax, boxColor) {
     const group = new THREE.Group();
     const geo = new THREE.BoxGeometry(boxWidth, 1, boxWidth);
@@ -243,26 +295,35 @@ export function initMarleyMapScene(rootEl, navigate) {
   createInstancedCity(250, -150, 100, 6, 14, 0x00ffff);
   createInstancedCity(-180, 220, 90, 5, 10, 0x00ffff);
 
-  function createFarmland(x, z, count) {
-    const farmGroup = new THREE.Group();
-    const farmMat = new THREE.MeshBasicMaterial({ color: 0x00ff66, wireframe: true, transparent: true, opacity: 0.5 });
+  // Instanced Farmlands (220 fields -> 1 draw call!)
+  const farmCenters = [
+    [-150, 50, 40],
+    [-200, 150, 50],
+    [50, 250, 30],
+    [100, -200, 40],
+    [-50, -250, 60],
+  ];
+  const totalFarms = farmCenters.reduce((a, b) => a + b[2], 0);
+  const farmGeo = new THREE.PlaneGeometry(1, 1);
+  farmGeo.rotateX(-Math.PI / 2);
+  const farmMat = new THREE.MeshBasicMaterial({ color: 0x00ff66, wireframe: true, transparent: true, opacity: 0.45 });
+  const farmInstanced = new THREE.InstancedMesh(farmGeo, farmMat, totalFarms);
+  const farmDummy = new THREE.Object3D();
+  let fIdx = 0;
+  farmCenters.forEach(([fx, fz, count]) => {
     for (let i = 0; i < count; i++) {
       const w = 15 + Math.random() * 25;
       const d = 15 + Math.random() * 25;
-      const field = new THREE.Mesh(new THREE.PlaneGeometry(w, d), farmMat);
-      field.rotation.x = -Math.PI / 2;
-      field.position.set((Math.random() - 0.5) * 150, 0.5, (Math.random() - 0.5) * 150);
-      farmGroup.add(field);
+      farmDummy.position.set(fx + (Math.random() - 0.5) * 150, 0.5, fz + (Math.random() - 0.5) * 150);
+      farmDummy.scale.set(w, 1, d);
+      farmDummy.updateMatrix();
+      farmInstanced.setMatrixAt(fIdx++, farmDummy.matrix);
     }
-    farmGroup.position.set(x, 0, z);
-    scene.add(farmGroup);
-  }
-  createFarmland(-150, 50, 40);
-  createFarmland(-200, 150, 50);
-  createFarmland(50, 250, 30);
-  createFarmland(100, -200, 40);
-  createFarmland(-50, -250, 60);
+  });
+  farmInstanced.instanceMatrix.needsUpdate = true;
+  scene.add(farmInstanced);
 
+  // Coastal Anti-Air Turrets
   const turrets = [];
   const turretGroup = new THREE.Group();
   scene.add(turretGroup);
@@ -288,6 +349,7 @@ export function initMarleyMapScene(rootEl, navigate) {
   createTurret(220, -120);
   createTurret(260, -130);
 
+  // Armored Train Network
   const trainGroup = new THREE.Group();
   scene.add(trainGroup);
   const railPoints = [new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(-120, 0.5, -90), new THREE.Vector3(-250, 0.5, -180)];
@@ -304,6 +366,7 @@ export function initMarleyMapScene(rootEl, navigate) {
   trainGroup.add(armoredTrain);
   let trainProgress = 0;
 
+  // GPU Shader Rain (Zero CPU per-frame loop!)
   const rainGeo = new THREE.BufferGeometry();
   const rainCount = 1500;
   const rainPos = new Float32Array(rainCount * 3);
@@ -313,10 +376,32 @@ export function initMarleyMapScene(rootEl, navigate) {
     rainPos[i + 2] = (Math.random() - 0.5) * 1400;
   }
   rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-  const rainMat = new THREE.PointsMaterial({ color: 0x4488ff, size: 0.8, transparent: true, opacity: 0.6 });
+  const rainMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: oceanUniforms.uTime },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      uniform float uTime;
+      void main() {
+        vec3 p = position;
+        p.y = mod(p.y - uTime * 220.0, 400.0);
+        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp(320.0 / -mvPosition.z, 1.0, 3.5);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5));
+        if (d > 0.5) discard;
+        gl_FragColor = vec4(0.32, 0.62, 1.0, 0.55 * (1.0 - d * 2.0));
+      }
+    `,
+  });
   const rain = new THREE.Points(rainGeo, rainMat);
   scene.add(rain);
 
+  // Zeppelins Fleet
   const airships = [];
   const airshipGroupContainer = new THREE.Group();
   scene.add(airshipGroupContainer);
@@ -324,9 +409,9 @@ export function initMarleyMapScene(rootEl, navigate) {
   airshipGeo.scale(1, 1, 3);
   for (let i = 0; i < 8; i++) {
     const shipGroup = new THREE.Group();
-    const ship = new THREE.Mesh(airshipGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 1.0 }));
+    const ship = new THREE.Mesh(airshipGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.95 }));
     shipGroup.add(ship);
-    const navLight = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+    const navLight = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff1a1a }));
     navLight.position.set(0, -3, -5);
     shipGroup.add(navLight);
 
@@ -339,6 +424,7 @@ export function initMarleyMapScene(rootEl, navigate) {
     airships.push(shipGroup);
   }
 
+  // Dreadnought Patrols
   const navalGroup = new THREE.Group();
   scene.add(navalGroup);
   const navalOrbs = [];
@@ -379,6 +465,7 @@ export function initMarleyMapScene(rootEl, navigate) {
   createNavalRoute(new THREE.Vector3(320, 0, 250), new THREE.Vector3(550, 0, 150), 0x00ffff);
   createNavalRoute(new THREE.Vector3(350, 0, 0), new THREE.Vector3(550, 0, 0), 0x00ffff);
 
+  // Nodes
   const nodes = [];
   const nodeGroup = new THREE.Group();
   scene.add(nodeGroup);
@@ -403,12 +490,13 @@ export function initMarleyMapScene(rootEl, navigate) {
     create3DLabel(`[ ${data.name.toUpperCase()} ]`, new THREE.Vector3(data.x, -5, data.z), 'text-white text-xs opacity-90 tracking-widest font-bold');
   });
 
+  // Eldian Threat Heatmap
   const heatmapGroup = new THREE.Group();
   scene.add(heatmapGroup);
   heatmapGroup.visible = false;
   function createHeatmapZone(x, z, radius) {
-    const heatGeo = new THREE.CircleGeometry(radius, 32);
-    const heatMat = new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
+    const heatGeo = new THREE.CircleGeometry(radius, 36);
+    const heatMat = new THREE.MeshBasicMaterial({ color: 0xff1a1a, transparent: true, opacity: 0.32, side: THREE.DoubleSide });
     const heatPlane = new THREE.Mesh(heatGeo, heatMat);
     heatPlane.rotation.x = -Math.PI / 2;
     heatPlane.position.set(x, 1, z);
@@ -430,7 +518,7 @@ export function initMarleyMapScene(rootEl, navigate) {
     const x = (Math.random() - 0.5) * 1000;
     const z = (Math.random() - 0.5) * 1000;
     const pingGeo = new THREE.RingGeometry(1, 4, 32);
-    const pingMat = new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 1, side: THREE.DoubleSide });
+    const pingMat = new THREE.MeshBasicMaterial({ color: 0xff1a1a, transparent: true, opacity: 1, side: THREE.DoubleSide });
     const ping = new THREE.Mesh(pingGeo, pingMat);
     ping.rotation.x = -Math.PI / 2;
     ping.position.set(x, 5, z);
@@ -443,6 +531,8 @@ export function initMarleyMapScene(rootEl, navigate) {
   const reticle = q('target-reticle');
   const tooltip = q('asset-tooltip');
   const defconBadge = q('defcon-badge');
+  const binoEl = q('binocular-overlay');
+  let lastBinoOpacity = -1;
   let hoveredNode = null;
   let selectedNode = null;
   let isParadisMode = false;
@@ -452,11 +542,11 @@ export function initMarleyMapScene(rootEl, navigate) {
     if (level === 1) {
       defconBadge.textContent = 'DEFCON 1: ACTIVE CONFLICT';
       defconBadge.classList.add('defcon-1');
-      gsap.to(scene.fog.color, { r: 0.05, g: 0.01, b: 0.01, duration: 1.5 });
+      gsap.to(scene.fog.color, { r: 0.05, g: 0.01, b: 0.01, duration: 1.2 });
     } else {
       defconBadge.textContent = 'DEFCON 4: SECURE';
       defconBadge.classList.remove('defcon-1');
-      gsap.to(scene.fog.color, { r: 0.01, g: 0.04, b: 0.08, duration: 1.5 });
+      gsap.to(scene.fog.color, { r: 0.01, g: 0.04, b: 0.08, duration: 1.2 });
     }
   }
 
@@ -464,21 +554,23 @@ export function initMarleyMapScene(rootEl, navigate) {
     if (toParadis && !isParadisMode) {
       isParadisMode = true;
       rootEl.style.setProperty('--radar-primary', '#ff1a1a');
+      sweepMat.uniforms.uColor.value.setHex(0xff1a1a);
       setDefcon(1);
-      gsap.to(gridHelper.material.color, { r: 0.22, g: 0.0, b: 0.0, duration: 1.5 });
+      gsap.to(gridHelper.material.color, { r: 0.22, g: 0.0, b: 0.0, duration: 1.2 });
     } else if (!toParadis && isParadisMode) {
       isParadisMode = false;
       rootEl.style.setProperty('--radar-primary', '#00ffff');
+      sweepMat.uniforms.uColor.value.setHex(0x00ffff);
       setDefcon(4);
-      gsap.to(gridHelper.material.color, { r: 0.0, g: 0.46, b: 1.0, duration: 1.5 });
+      gsap.to(gridHelper.material.color, { r: 0.0, g: 0.46, b: 1.0, duration: 1.2 });
     }
   }
 
   const onMouseMove = (e) => {
     mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
     mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
-    reticle.style.left = e.clientX + 'px';
-    reticle.style.top = e.clientY + 'px';
+    reticle.style.setProperty('--rx', `${e.clientX}px`);
+    reticle.style.setProperty('--ry', `${e.clientY}px`);
     raycaster.setFromCamera(mouse, camera);
 
     const nodeIntersects = raycaster.intersectObjects(nodeGroup.children, true);
@@ -488,7 +580,7 @@ export function initMarleyMapScene(rootEl, navigate) {
         hoveredNode = object;
         document.body.style.cursor = 'crosshair';
         reticle.classList.add('active');
-        gsap.to(hoveredNode.scale, { x: 1.5, y: 1.5, z: 1.5, duration: 0.3 });
+        gsap.to(hoveredNode.scale, { x: 1.5, y: 1.5, z: 1.5, duration: 0.3, ease: 'back.out(1.7)' });
       }
     } else if (hoveredNode) {
       gsap.to(hoveredNode.scale, { x: 1, y: 1, z: 1, duration: 0.3 });
@@ -506,8 +598,7 @@ export function initMarleyMapScene(rootEl, navigate) {
         hitAsset = obj;
         tooltip.innerHTML = `[ ] ${obj.userData.type}<br>VELOCITY: ${(obj.userData.speed * 100).toFixed(1)} KTS`;
         tooltip.style.opacity = 1;
-        tooltip.style.left = e.clientX + 20 + 'px';
-        tooltip.style.top = e.clientY + 20 + 'px';
+        tooltip.style.transform = `translate3d(${e.clientX + 20}px, ${e.clientY + 20}px, 0)`;
       }
     }
     if (!hitAsset) tooltip.style.opacity = 0;
@@ -535,43 +626,42 @@ export function initMarleyMapScene(rootEl, navigate) {
     if (hoveredNode) {
       selectedNode = hoveredNode;
       const data = selectedNode.userData;
-      if (data.id === 'marley' || data.id === 'paradis') {
-        if (data.id === 'paradis') {
-          shiftPalette(true);
-          q('hud-title').textContent = data.name;
-          q('hud-status').textContent = 'CLASSIFICATION: ' + data.status;
-          q('hud-def').textContent = 'DEFENSE: ' + data.defense;
-          q('data-panel').classList.add('active');
-          typeWriter('INITIATING SATELLITE TRANSFER TO PARADIS COMMAND...', q('hud-desc'));
+      if (data.id === 'paradis') {
+        shiftPalette(true);
+        q('hud-title').textContent = data.name;
+        q('hud-status').textContent = 'CLASSIFICATION: ' + data.status;
+        q('hud-def').textContent = 'DEFENSE: ' + data.defense;
+        q('data-panel').classList.add('active');
+        typeWriter('INITIATING SATELLITE TRANSFER TO PARADIS COMMAND...', q('hud-desc'));
 
-          gsap.to(camera.position, {
-            x: selectedNode.position.x - 80,
-            y: selectedNode.position.y + 30,
-            z: selectedNode.position.z + 30,
-            duration: 1.5,
-            ease: 'power3.in',
-          });
-          gsap.to(controls.target, {
-            x: selectedNode.position.x,
-            y: selectedNode.position.y,
-            z: selectedNode.position.z,
-            duration: 1.5,
-            ease: 'power3.in',
-            onComplete: () => {
-              navigate('/maps');
-            },
-          });
-          return;
-        }
+        gsap.to(camera.position, {
+          x: selectedNode.position.x - 80,
+          y: selectedNode.position.y + 30,
+          z: selectedNode.position.z + 30,
+          duration: 1.4,
+          ease: 'power3.in',
+        });
+        gsap.to(controls.target, {
+          x: selectedNode.position.x,
+          y: selectedNode.position.y,
+          z: selectedNode.position.z,
+          duration: 1.4,
+          ease: 'power3.in',
+          onComplete: () => {
+            navigate('/maps');
+          },
+        });
+        return;
       }
       shiftPalette(false);
       openHUD(data);
-      gsap.to(camera.position, { x: selectedNode.position.x + 50, y: selectedNode.position.y + 80, z: selectedNode.position.z + 100, duration: 2 });
+      gsap.to(camera.position, { x: selectedNode.position.x + 50, y: selectedNode.position.y + 80, z: selectedNode.position.z + 100, duration: 1.5, ease: 'power3.inOut' });
       gsap.to(controls.target, {
         x: selectedNode.position.x,
         y: selectedNode.position.y,
         z: selectedNode.position.z,
-        duration: 2,
+        duration: 1.5,
+        ease: 'power3.inOut',
         onUpdate: () => controls.update(),
       });
     }
@@ -603,7 +693,7 @@ export function initMarleyMapScene(rootEl, navigate) {
     typeInterval = addInterval(() => {
       if (i < text.length) el.innerHTML += text.charAt(i++);
       else clearInterval(typeInterval);
-    }, 15);
+    }, 14);
   }
 
   function openHUD(data) {
@@ -616,13 +706,14 @@ export function initMarleyMapScene(rootEl, navigate) {
 
   const closePanelBtn = q('close-panel');
   const onClosePanel = () => {
+    selectedNode = null;
     q('data-panel').classList.remove('active');
     clearInterval(typeInterval);
     q('hud-desc').innerHTML = '';
     if (isParadisMode) {
       shiftPalette(false);
-      gsap.to(camera.position, { x: -80, y: 280, z: 320, duration: 2 });
-      gsap.to(controls.target, { x: 0, y: 0, z: 0, duration: 2 });
+      gsap.to(camera.position, { x: -80, y: 280, z: 320, duration: 1.5 });
+      gsap.to(controls.target, { x: 0, y: 0, z: 0, duration: 1.5 });
     }
   };
   closePanelBtn.addEventListener('click', onClosePanel);
@@ -630,7 +721,7 @@ export function initMarleyMapScene(rootEl, navigate) {
   const focusBtn = q('focus-btn');
   const onFocus = () => {
     if (selectedNode) {
-      gsap.to(camera.position, { x: selectedNode.position.x + 50, y: selectedNode.position.y + 80, z: selectedNode.position.z + 100, duration: 2 });
+      gsap.to(camera.position, { x: selectedNode.position.x + 50, y: selectedNode.position.y + 80, z: selectedNode.position.z + 100, duration: 1.5, ease: 'power3.inOut' });
     }
   };
   focusBtn.addEventListener('click', onFocus);
@@ -639,6 +730,7 @@ export function initMarleyMapScene(rootEl, navigate) {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (composer) composer.setSize(window.innerWidth, window.innerHeight);
   };
   window.addEventListener('resize', onResize);
 
@@ -649,23 +741,21 @@ export function initMarleyMapScene(rootEl, navigate) {
   function animate() {
     animId = requestAnimationFrame(animate);
     const t = clock.getElapsedTime();
+    oceanUniforms.uTime.value = t;
+    sweepMat.uniforms.uTime.value = t;
     controls.update();
 
     controls.target.x = THREE.MathUtils.clamp(controls.target.x, -450, 450);
     controls.target.z = THREE.MathUtils.clamp(controls.target.z, -550, 550);
 
     const dist = camera.position.distanceTo(controls.target);
-    q('binocular-overlay').style.opacity = dist < 200 ? 1 - dist / 200 : 0;
-
-    gridEl.style.transform = `translate(${camera.position.x * 0.1}px, ${camera.position.z * 0.1}px)`;
-    radarSweep.rotation.z -= 0.015;
-
-    const positions = oceanGeo.attributes.position;
-    for (let i = 0; i < oceanVertices.length; i++) {
-      oceanVertices[i].ang += oceanVertices[i].speed;
-      positions.setY(i, oceanVertices[i].y + Math.sin(oceanVertices[i].ang) * 4);
+    const nextBinoOpacity = dist < 200 ? Number((1 - dist / 200).toFixed(2)) : 0;
+    if (nextBinoOpacity !== lastBinoOpacity) {
+      binoEl.style.opacity = nextBinoOpacity;
+      lastBinoOpacity = nextBinoOpacity;
     }
-    positions.needsUpdate = true;
+
+    gridEl.style.transform = `translate3d(${camera.position.x * 0.1}px, ${camera.position.z * 0.1}px, 0)`;
 
     trainProgress += 0.0015;
     if (trainProgress > 1) trainProgress = 0;
@@ -674,7 +764,8 @@ export function initMarleyMapScene(rootEl, navigate) {
     armoredTrain.position.copy(trainPt);
     armoredTrain.lookAt(trainNextPt);
 
-    airships.forEach((shipGroup) => {
+    for (let i = 0; i < airships.length; i++) {
+      const shipGroup = airships[i];
       if (titanRainTriggered && shipGroup.userData.target) {
         const dx = shipGroup.userData.target.x - shipGroup.position.x;
         const dz = shipGroup.userData.target.z - shipGroup.position.z;
@@ -684,7 +775,7 @@ export function initMarleyMapScene(rootEl, navigate) {
           shipGroup.userData.angle = Math.atan2(dz, dx);
         } else if (!shipGroup.userData.hasDropped) {
           shipGroup.userData.hasDropped = true;
-          const titanGeo = new THREE.SphereGeometry(1.5, 8, 8);
+          const titanGeo = new THREE.SphereGeometry(1.8, 8, 8);
           const titanMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
           const titan = new THREE.Mesh(titanGeo, titanMat);
           titan.position.copy(shipGroup.position);
@@ -708,7 +799,7 @@ export function initMarleyMapScene(rootEl, navigate) {
 
       shipGroup.lookAt(shipGroup.position.x + dx, shipGroup.position.y, shipGroup.position.z + dz);
       if (shipGroup.userData.navLight) shipGroup.userData.navLight.visible = Math.sin(t * 8) > 0;
-    });
+    }
 
     for (let i = titanDrops.length - 1; i >= 0; i--) {
       let drop = titanDrops[i];
@@ -729,45 +820,46 @@ export function initMarleyMapScene(rootEl, navigate) {
       }
     }
 
-    navalOrbs.forEach((route) => {
+    for (let i = 0; i < navalOrbs.length; i++) {
+      const route = navalOrbs[i];
       route.progress += route.speed;
       if (route.progress > 1) route.progress = 0;
       const currPos = route.curve.getPointAt(route.progress);
       const nextPos = route.curve.getPointAt(Math.min(route.progress + 0.01, 1));
       route.ship.position.copy(currPos);
       route.ship.lookAt(nextPos);
-    });
+    }
 
-    turrets.forEach((turret) => {
+    for (let ti = 0; ti < turrets.length; ti++) {
+      const turret = turrets[ti];
       let closestDist = 300;
       let target = null;
-      [...airships, ...navalOrbs.map((n) => n.ship)].forEach((ship) => {
-        let distToShip = turret.group.position.distanceTo(ship.position);
-        if (distToShip < closestDist) {
-          closestDist = distToShip;
-          target = ship;
+      for (let i = 0; i < airships.length; i++) {
+        const d = turret.group.position.distanceTo(airships[i].position);
+        if (d < closestDist) {
+          closestDist = d;
+          target = airships[i];
         }
-      });
-      if (target) {
-        turret.barrel.lookAt(target.position);
       }
-    });
+      for (let i = 0; i < navalOrbs.length; i++) {
+        const d = turret.group.position.distanceTo(navalOrbs[i].ship.position);
+        if (d < closestDist) {
+          closestDist = d;
+          target = navalOrbs[i].ship;
+        }
+      }
+      if (target) turret.barrel.lookAt(target.position);
+    }
 
-    nodes.forEach((n) => {
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
       n.children[1].rotation.z += 0.02;
       n.children[2].rotation.x -= 0.02;
       if (hoveredNode !== n && selectedNode !== n) {
         const s = 1 + Math.sin(t * 2 + n.position.x) * 0.05;
         n.scale.set(s, s, s);
       }
-    });
-
-    const rPos = rain.geometry.attributes.position.array;
-    for (let i = 0; i < rainCount; i++) {
-      rPos[i * 3 + 1] -= 6;
-      if (rPos[i * 3 + 1] < 0) rPos[i * 3 + 1] = 400;
     }
-    rain.geometry.attributes.position.needsUpdate = true;
 
     for (let i = activeEffects.length - 1; i >= 0; i--) {
       let fx = activeEffects[i];
@@ -786,17 +878,24 @@ export function initMarleyMapScene(rootEl, navigate) {
       }
     }
 
-    mapLabels.forEach((lbl) => {
-      tempV.copy(lbl.pos);
-      tempV.project(camera);
-      if (tempV.z > 1) lbl.el.style.opacity = 0;
-      else {
-        lbl.el.style.transform = `translate(-50%, -50%) translate(${(tempV.x * 0.5 + 0.5) * window.innerWidth}px, ${
-          (tempV.y * -0.5 + 0.5) * window.innerHeight
-        }px)`;
-        lbl.el.style.opacity = 1;
+    for (let i = 0; i < mapLabels.length; i++) {
+      const lbl = mapLabels[i];
+      tempV.copy(lbl.pos).project(camera);
+      if (tempV.z > 1) {
+        if (lbl.lastOpacity !== 0) {
+          lbl.el.style.opacity = '0';
+          lbl.lastOpacity = 0;
+        }
+      } else {
+        const sx = (tempV.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (tempV.y * -0.5 + 0.5) * window.innerHeight;
+        lbl.el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+        if (lbl.lastOpacity !== 1) {
+          lbl.el.style.opacity = '1';
+          lbl.lastOpacity = 1;
+        }
       }
-    });
+    }
 
     if (composer) composer.render();
     else renderer.render(scene, camera);
@@ -851,7 +950,8 @@ export function initMarleyMapScene(rootEl, navigate) {
       }
 
       const aiMsg = document.createElement('div');
-      aiMsg.className = 'text-white self-start bg-[var(--radar-primary)] bg-opacity-10 p-2 border-l-2 border-[var(--radar-primary)] max-w-[90%] leading-relaxed';
+      aiMsg.className =
+        'text-white self-start bg-[var(--radar-primary)] bg-opacity-10 p-2 border-l-2 border-[var(--radar-primary)] max-w-[90%] leading-relaxed';
       aiMsg.innerHTML = '';
       aiChatBox.appendChild(aiMsg);
 
