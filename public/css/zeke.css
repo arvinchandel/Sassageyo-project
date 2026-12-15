@@ -1,0 +1,153 @@
+:root {
+    --marley-bg: #e2e4e8;
+    --marley-paper: #f4f5f7;
+    --marley-ink: #1a1c23;
+    --marley-red: #a81010;
+    --marley-gray: #7a828e;
+}
+
+body { 
+    font-family: 'Inter', sans-serif; 
+    background-color: var(--marley-bg); 
+    color: var(--marley-ink); 
+    overflow-x: hidden;
+}
+
+/* 1. Military Terminal Typography */
+.typewriter {
+    font-family: 'Courier Prime', monospace;
+}
+
+.heading-marley {
+    font-family: 'Inter', sans-serif;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: -0.05em;
+}
+
+/* 2. CRT Monitor Scanline Effect (The "Next Level" Vibe) */
+.crt-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: linear-gradient(
+        rgba(18, 16, 16, 0) 50%, 
+        rgba(0, 0, 0, 0.05) 50%
+    );
+    background-size: 100% 4px;
+    z-index: 100;
+    pointer-events: none;
+    opacity: 0.6;
+}
+
+/* 3. The Dossier Paper Aesthetic */
+.dossier-card {
+    background-color: var(--marley-paper);
+    border: 1px solid #d1d5db;
+    box-shadow: 
+        0 4px 6px -1px rgba(0, 0, 0, 0.1),
+        inset 0 0 20px rgba(0,0,0,0.02);
+    position: relative;
+}
+
+/* Folded corner effect for files */
+.dossier-card::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    border-width: 0 30px 30px 0;
+    border-style: solid;
+    border-color: var(--marley-bg) var(--marley-bg) #d1d5db #d1d5db;
+    box-shadow: -2px 2px 4px rgba(0,0,0,0.1);
+}
+
+/* 4. Filtered Dossier Images */
+.mugshot {
+    filter: grayscale(100%) contrast(1.2) brightness(0.9);
+    mix-blend-mode: multiply;
+    border: 4px solid white;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    transition: all 0.4s ease;
+}
+
+.mugshot:hover {
+    filter: grayscale(0%) contrast(1.1) brightness(1);
+    transform: scale(1.02);
+}
+
+/* 5. Military "Redacted" and Stamps */
+.redacted {
+    background-color: var(--marley-ink);
+    color: var(--marley-ink);
+    padding: 0 4px;
+    transition: all 0.3s ease;
+    cursor: crosshair;
+}
+
+.redacted:hover {
+    background-color: var(--marley-red);
+    color: white;
+}
+
+.stamp {
+    font-family: 'Courier Prime', monospace;
+    font-weight: bold;
+    font-size: 1.5rem;
+    color: var(--marley-red);
+    border: 4px solid var(--marley-red);
+    padding: 0.5rem 1rem;
+    display: inline-block;
+    text-transform: uppercase;
+    border-radius: 4px;
+    opacity: 0.8;
+    mix-blend-mode: multiply;
+}
+
+/* 6. The Warrior Grid */
+.warrior-tag {
+    background: #fff;
+    border-left: 4px solid var(--marley-gray);
+    transition: all 0.3s ease;
+}
+
+.warrior-tag:hover {
+    border-left-color: var(--marley-red);
+    background: #fef2f2;
+    transform: translateX(5px);
+}
+
+/* 7. Image Glitch Hover Effect for Beast Titan */
+.glitch-container {
+    position: relative;
+    overflow: hidden;
+    background: #000;
+}
+
+.glitch-img {
+    transition: all 0.2s ease;
+    opacity: 0.9;
+}
+
+.glitch-container:hover .glitch-img {
+    animation: glitch-anim 0.3s cubic-bezier(.25, .46, .45, .94) both infinite;
+    filter: contrast(1.5) saturate(1.5) hue-rotate(90deg);
+    opacity: 1;
+}
+
+@keyframes glitch-anim {
+    0% { transform: translate(0) }
+    20% { transform: translate(-2px, 2px) }
+    40% { transform: translate(-2px, -2px) }
+    60% { transform: translate(2px, 2px) }
+    80% { transform: translate(2px, -2px) }
+    100% { transform: translate(0) }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: var(--marley-bg); }
+::-webkit-scrollbar-thumb { background: var(--marley-gray); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--marley-red); }

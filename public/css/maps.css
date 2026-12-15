@@ -1,0 +1,60 @@
+:root {
+    --blood-red: #8B0000;
+    --neon-red: #ff1a1a;
+    --hud-cyan: #88ccff;
+    --holo-yellow: #ffea00;
+}
+
+body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Share Tech Mono', monospace; color: #fff; user-select: none; }
+#canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
+
+.ui-layer { position: absolute; z-index: 10; pointer-events: none; }
+.interactive { pointer-events: auto; }
+
+.scanlines { position: fixed; inset: 0; background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.2) 50%), radial-gradient(circle, rgba(0,0,0,0) 50%, rgba(0,0,0,0.6) 100%); background-size: 100% 4px, 100% 100%; z-index: 20; pointer-events: none; }
+
+/* Cinematic Widescreen Bars */
+.cinematic-bar-top { position: fixed; top: 0; left: 0; width: 100%; height: 90px; background: linear-gradient(to bottom, rgba(0,0,0,0.95), transparent); z-index: 5; pointer-events: none; }
+.cinematic-bar-bottom { position: fixed; bottom: 0; left: 0; width: 100%; height: 120px; background: linear-gradient(to top, rgba(0,0,0,0.95), transparent); z-index: 5; pointer-events: none; }
+
+.oswald-font { font-family: 'Oswald', sans-serif; }
+.serif-font { font-family: 'Playfair Display', serif; }
+
+/* Sleek Population Counter */
+.pop-container { display: flex; flex-direction: column; align-items: flex-end; }
+#population-counter { font-family: 'Oswald', sans-serif; font-size: 4.5rem; font-weight: 300; color: #fff; line-height: 1; text-shadow: 0 0 15px rgba(255,255,255,0.2); transition: all 0.5s ease; letter-spacing: -1px; }
+#population-counter.critical { color: var(--neon-red); text-shadow: 0 0 25px rgba(255,0,0,0.6); font-weight: 500; }
+
+/* Elegant Side Panel */
+#data-panel { position: absolute; right: -500px; top: 50%; transform: translateY(-50%); width: 400px; background: rgba(5, 5, 8, 0.6); border-left: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(15px); padding: 2.5rem; transition: right 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); pointer-events: auto; }
+#data-panel.active { right: 0; }
+
+/* Minimalist Buttons */
+.btn-minimal { display: inline-flex; align-items: center; gap: 8px; font-family: 'Share Tech Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 3px; color: rgba(255,255,255,0.6); transition: all 0.4s ease; cursor: pointer; border-bottom: 1px solid transparent; padding-bottom: 2px; }
+.btn-minimal:hover { color: #fff; border-bottom-color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.5); }
+
+.btn-restricted { display: inline-flex; justify-content: center; align-items: center; border: 1px solid rgba(255,26,26,0.3); background: rgba(255,26,26,0.05); color: var(--neon-red); padding: 12px 30px; font-family: 'Oswald', sans-serif; letter-spacing: 4px; text-transform: uppercase; font-size: 14px; transition: all 0.4s ease; cursor: pointer; position: relative; overflow: hidden; }
+.btn-restricted::before { content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,26,26,0.2), transparent); transition: left 0.5s; }
+.btn-restricted:hover::before { left: 100%; }
+.btn-restricted:hover { background: rgba(255,26,26,0.15); border-color: var(--neon-red); box-shadow: 0 0 20px rgba(255,26,26,0.4); color: #fff; }
+
+/* Subtitles & Effects */
+#broadcast-text { position: absolute; top: 75%; left: 50%; transform: translate(-50%, -50%); color: #ffeb3b; font-family: 'Playfair Display', serif; font-size: 2rem; text-align: center; z-index: 999; text-shadow: 0 0 15px rgba(255,0,0,0.8), 0 2px 4px #000; opacity: 0; pointer-events: none; width: 80%; transition: opacity 0.5s; }
+
+#shard-flash { position: fixed; inset: 0; background: white; z-index: 1000; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.1s; }
+#shard-image { max-width: 80vw; max-height: 80vh; border: 2px solid #fff; box-shadow: 0 0 50px rgba(0,0,0,0.9); }
+.cracks { position: absolute; inset: 0; background-image: url('https://www.transparenttextures.com/patterns/cracked-glass.png'); opacity: 0.5; mix-blend-mode: multiply; }
+
+#warning-overlay { position: fixed; inset: 0; background: rgba(139,0,0,0.05); z-index: 5; pointer-events: none; opacity: 0; transition: opacity 1s; }
+#warning-overlay.active { animation: alarmFlash 2.5s infinite alternate; }
+@keyframes alarmFlash { 0% { opacity: 0.02; } 100% { opacity: 0.15; } }
+
+#warp-flash { position: fixed; inset: 0; background: #ffffff; z-index: 9999; opacity: 0; pointer-events: none; transition: opacity 0.5s ease-in; }
+
+/* Map Labels */
+#labels-container { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.map-label { position: absolute; transform: translate(-50%, -50%); font-family: 'Oswald', sans-serif; text-transform: uppercase; font-size: 11px; font-weight: 500; letter-spacing: 2px; color: rgba(255,255,255,0.7); pointer-events: none; text-shadow: 0 2px 4px rgba(0,0,0,0.9); transition: opacity 0.2s, color 0.3s; white-space: nowrap; }
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: rgba(0,0,0,0.5); }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); }

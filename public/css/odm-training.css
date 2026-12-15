@@ -1,0 +1,34 @@
+body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Share Tech Mono', monospace; user-select: none; }
+#game-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
+
+#ui-layer { position: absolute; z-index: 10; pointer-events: none; width: 100%; height: 100%; }
+
+/* Start Screen */
+#start-screen { position: absolute; inset: 0; background: rgba(5,5,5,0.95); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+.btn-launch { border: 2px solid #00ffff; background: rgba(0,255,255,0.1); color: #00ffff; padding: 15px 40px; font-family: 'Oswald', sans-serif; font-size: 1.5rem; letter-spacing: 3px; cursor: pointer; transition: all 0.3s; text-transform: uppercase; }
+.btn-launch:hover { background: #00ffff; color: black; box-shadow: 0 0 20px rgba(0,255,255,0.8); transform: scale(1.05); }
+
+/* Crosshair */
+#crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 6px; height: 6px; background: rgba(255,255,255,0.8); border-radius: 50%; z-index: 20; pointer-events: none; box-shadow: 0 0 5px rgba(0,0,0,0.5); }
+
+/* Nape Lock-on UI */
+#lock-on-cursor { position: absolute; width: 50px; height: 50px; border: 2px solid #ff0000; border-radius: 50%; transform: translate(-50%, -50%) scale(0); opacity: 0; pointer-events: none; z-index: 15; transition: transform 0.2s ease, opacity 0.2s ease; box-shadow: 0 0 15px rgba(255,0,0,0.5), inset 0 0 10px rgba(255,0,0,0.5); }
+#lock-on-cursor.active { opacity: 1; transform: translate(-50%, -50%) scale(1); animation: lockSpin 2s linear infinite; }
+#lock-on-cursor::before, #lock-on-cursor::after { content: ''; position: absolute; background: #ff0000; }
+#lock-on-cursor::before { top: 50%; left: -10px; right: -10px; height: 2px; transform: translateY(-50%); }
+#lock-on-cursor::after { left: 50%; top: -10px; bottom: -10px; width: 2px; transform: translateX(-50%); }
+@keyframes lockSpin { 100% { transform: translate(-50%, -50%) scale(1) rotate(90deg); } }
+
+/* Speed Lines (Anime Effect) */
+#speed-lines { position: absolute; inset: 0; background: radial-gradient(circle, transparent 40%, rgba(0,0,0,0.8) 100%), repeating-conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,0.05) 5deg, transparent 10deg); opacity: 0; pointer-events: none; z-index: 5; transition: opacity 0.3s; }
+
+/* Blood Splatter / Hitstop */
+#blood-splatter { position: absolute; inset: 0; background: radial-gradient(circle, transparent 20%, rgba(139,0,0,0.8) 100%); background-color: rgba(255,0,0,0.2); opacity: 0; pointer-events: none; z-index: 25; mix-blend-mode: multiply; }
+
+/* HUD Stats */
+.hud-panel { position: absolute; bottom: 30px; left: 30px; background: rgba(10,10,12,0.8); border-left: 4px solid #00ffff; padding: 15px 25px; color: white; }
+.gauge-bar { width: 200px; height: 8px; background: #333; margin-top: 5px; position: relative; overflow: hidden; }
+.gauge-fill { position: absolute; top: 0; left: 0; height: 100%; background: #00ffff; transition: width 0.1s; }
+
+/* Death Screen */
+#death-screen { position: absolute; inset: 0; background: radial-gradient(circle at center, rgba(40, 0, 0, 0.95), rgba(10, 0, 0, 1)); z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.4s ease; }
