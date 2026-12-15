@@ -173,30 +173,292 @@
 /* Subtitles & Effects */
 .page-maps #broadcast-text {
     position: absolute;
-    top: 79%;
+    top: 78%;
     left: 50%;
     transform: translate(-50%, -50%) scale(0.96);
     color: #f8f1dc;
     font-family: 'Playfair Display', serif;
-    font-size: clamp(1.2rem, 2.3vw, 2.05rem);
-    letter-spacing: 0.08em;
-    line-height: 1.45;
     text-align: center;
     z-index: 999;
-    text-shadow: 0 0 22px rgba(255, 214, 102, 0.58), 0 0 42px rgba(187, 102, 255, 0.42), 0 2px 10px rgba(0, 0, 0, 0.95);
     opacity: 0;
     pointer-events: none;
-    width: min(82%, 900px);
-    padding: 0.65rem 1.5rem;
+    width: min(86%, 940px);
+    padding: 0.75rem 1.75rem;
+    background: radial-gradient(ellipse at center, rgba(6, 4, 8, 0.76) 0%, rgba(6, 4, 8, 0.36) 58%, transparent 100%);
+}
+.page-maps.is-rumbling #broadcast-text {
+    top: auto;
+    bottom: 26px;
+    width: min(52vw, 760px);
+    transform: translate(-50%, 0) scale(0.96);
+}
+
+/* Hollywood Paths Video Theater Overlay */
+.page-maps #rumbling-theater {
+    position: fixed;
+    left: 3.5vw;
+    top: 46%;
+    width: min(43vw, 660px);
+    transform: translateY(-50%) scale(0.92);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 25;
+}
+.page-maps .theater-chrome {
+    --bass-glow: 0.14;
+    background: linear-gradient(155deg, rgba(14, 10, 16, 0.92), rgba(6, 4, 8, 0.88));
+    border: 1px solid rgba(255, 214, 102, 0.28);
+    border-radius: 6px;
+    padding: 8px;
+    box-shadow: 0 28px 90px rgba(0, 0, 0, 0.92), 0 0 46px rgba(255, 190, 80, var(--bass-glow)), inset 0 0 28px rgba(187, 102, 255, 0.08);
+    backdrop-filter: blur(10px);
+    transition: border-color 0.6s ease;
+}
+.page-maps.is-rumbling .theater-chrome.rumble-active {
+    border-color: rgba(255, 68, 42, 0.52);
+    box-shadow: 0 28px 90px rgba(0, 0, 0, 0.94), 0 0 58px rgba(255, 58, 28, var(--bass-glow)), inset 0 0 28px rgba(255, 120, 40, 0.12);
+}
+.page-maps #rumbling-theater.theater-expanded {
+    left: 50%;
+    top: 46%;
+    width: min(68vw, 980px);
+    transform: translate(-50%, -50%) scale(1) !important;
+    z-index: 40;
+}
+.page-maps .theater-mini-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 224, 130, 0.28);
+    color: rgba(255, 224, 130, 0.85);
+    font-family: 'Oswald', sans-serif;
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    padding: 2px 7px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+.page-maps .theater-mini-btn:hover,
+.page-maps .theater-mini-btn.active {
+    background: rgba(255, 214, 102, 0.18);
+    border-color: rgba(255, 214, 102, 0.78);
+    color: #fff;
+}
+.page-maps .region-alert-toast {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    margin-bottom: 4px;
+    background: linear-gradient(90deg, rgba(139, 0, 0, 0.45), rgba(15, 6, 8, 0.85));
+    border-left: 2px solid var(--neon-red);
+    opacity: 0;
+    transform: translateX(-14px);
+    pointer-events: none;
+    transition: opacity 0.45s ease, transform 0.45s ease;
+}
+.page-maps .region-alert-toast.visible {
+    opacity: 1;
+    transform: translateX(0);
+}
+.page-maps .region-alert-toast .alert-tag {
+    font-family: 'Oswald', sans-serif;
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    color: var(--neon-red);
+    font-weight: 700;
+}
+.page-maps .region-alert-toast .alert-name {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    color: #fde68a;
+    text-transform: uppercase;
+}
+.page-maps .theater-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 4px 7px;
+    font-family: 'Oswald', sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    color: rgba(255, 224, 130, 0.88);
+}
+.page-maps .theater-live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ffe066;
+    box-shadow: 0 0 8px #ffe066;
+    animation: alarmFlash 1.4s ease-in-out infinite alternate;
+}
+.page-maps .theater-clock {
+    margin-left: auto;
+    font-family: monospace;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: rgba(255, 255, 255, 0.72);
+}
+.page-maps .theater-viewport {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 3px;
+    background: #020204;
+}
+.page-maps #rumbling-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.page-maps .theater-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.55) 100%);
+}
+.page-maps .theater-reticle {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-color: rgba(255, 224, 130, 0.6);
+    border-style: solid;
+    pointer-events: none;
+}
+.page-maps .theater-reticle.tl { top: 8px; left: 8px; border-width: 1.5px 0 0 1.5px; }
+.page-maps .theater-reticle.tr { top: 8px; right: 8px; border-width: 1.5px 1.5px 0 0; }
+.page-maps .theater-reticle.bl { bottom: 8px; left: 8px; border-width: 0 0 1.5px 1.5px; }
+.page-maps .theater-reticle.br { bottom: 8px; right: 8px; border-width: 0 1.5px 1.5px 0; }
+.page-maps .theater-progress-track {
+    width: 100%;
+    height: 2px;
+    margin-top: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+    border-radius: 2px;
+}
+.page-maps #theater-progress {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #ffe066, #ff5522);
+    box-shadow: 0 0 10px rgba(255, 160, 60, 0.8);
+}
+
+.page-maps .cinema-vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.54) 100%);
+}
+
+.page-maps #paths-anamorphic {
+    position: fixed;
+    top: 48%;
+    left: 0;
+    width: 100vw;
+    height: 18px;
+    transform: translateY(-50%) scaleX(0.15);
+    background: linear-gradient(90deg, transparent 4%, rgba(255, 224, 130, 0.85) 34%, rgba(255, 255, 255, 1) 50%, rgba(187, 102, 255, 0.85) 66%, transparent 96%);
+    filter: blur(7px);
+    mix-blend-mode: screen;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 26;
+}
+
+.page-maps .theater-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    max-height: 0;
+    margin-top: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition: opacity 0.7s ease, max-height 0.5s ease, margin-top 0.5s ease;
+}
+.page-maps .theater-actions.ready {
+    max-height: 44px;
+    margin-top: 10px;
+    opacity: 1;
+    pointer-events: auto;
+}
+.page-maps .theater-action-btn {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: rgba(255, 255, 255, 0.82);
+    font-family: 'Oswald', sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    padding: 5px 12px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+.page-maps .theater-action-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.45);
+}
+.page-maps .theater-action-btn.primary {
+    border-color: rgba(255, 214, 102, 0.42);
+    color: #ffe066;
+}
+.page-maps .theater-action-btn.primary:hover {
+    background: rgba(255, 214, 102, 0.16);
+    border-color: rgba(255, 214, 102, 0.85);
+    box-shadow: 0 0 18px rgba(255, 214, 102, 0.28);
+}
+
+@media (max-width: 960px) {
+    .page-maps #rumbling-theater {
+        left: 50%;
+        top: 64px;
+        width: min(90vw, 520px);
+        transform: translateX(-50%) scale(0.94);
+    }
+    .page-maps.is-rumbling #broadcast-text {
+        width: 90vw;
+        bottom: 18px;
+    }
 }
 .page-maps #broadcast-text::before,
 .page-maps #broadcast-text::after {
     content: '';
     display: block;
-    width: 140px;
+    width: 180px;
     height: 1px;
     margin: 0.45rem auto;
-    background: linear-gradient(90deg, transparent, rgba(255, 214, 102, 0.55), transparent);
+    background: linear-gradient(90deg, transparent, rgba(255, 214, 102, 0.65), transparent);
+}
+.page-maps #broadcast-text .jp-line {
+    display: block;
+    font-size: clamp(1.15rem, 2.25vw, 1.95rem);
+    letter-spacing: 0.14em;
+    line-height: 1.45;
+    color: #fff6de;
+    text-shadow: 0 0 24px rgba(255, 214, 102, 0.7), 0 0 46px rgba(187, 102, 255, 0.48), 0 2px 10px rgba(0, 0, 0, 0.98);
+}
+.page-maps #broadcast-text .en-line {
+    display: block;
+    margin-top: 0.25rem;
+    font-family: 'Rajdhani', 'Oswald', sans-serif;
+    font-size: clamp(0.82rem, 1.15vw, 1.02rem);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: rgba(255, 219, 158, 0.88);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.98);
+}
+.page-maps #broadcast-text.speaker-witness .jp-line {
+    color: #dbeafe;
+    text-shadow: 0 0 18px rgba(102, 217, 255, 0.45), 0 2px 10px rgba(0, 0, 0, 0.98);
+}
+.page-maps #broadcast-text.speaker-witness .en-line {
+    color: rgba(186, 230, 253, 0.85);
 }
 
 .page-maps #paths-flash {

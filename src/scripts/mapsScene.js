@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 const regionData = [
   {
@@ -132,9 +133,55 @@ export function initMapsScene(rootEl, navigate) {
   controls.addEventListener('start', onControlStart);
   controls.addEventListener('end', onControlEnd);
 
-  // Subtle high-threshold bloom: only bright cores, embers, sun corona, and magma glow
+  // Subtle high-threshold bloom + custom filmic ShaderPass (chromatic aberration, crimson LUT, 35mm grain)
   let composer = null;
   let bloomPass = null;
+  let cinemaPass = null;
+  const CinemaShader = {
+    uniforms: {
+      tDiffuse: { value: null },
+      uTime: { value: 0 },
+      uChromatic: { value: 0.0 },
+      uGradeMix: { value: 0.0 },
+      uGrain: { value: 0.0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D tDiffuse;
+      uniform float uTime;
+      uniform float uChromatic;
+      uniform float uGradeMix;
+      uniform float uGrain;
+      varying vec2 vUv;
+      float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+      }
+      void main() {
+        vec2 dir = vUv - 0.5;
+        float dist = length(dir);
+        vec2 offset = dir * uChromatic * (0.45 + dist * 2.1);
+        float r = texture2D(tDiffuse, vUv + offset).r;
+        float g = texture2D(tDiffuse, vUv).g;
+        float b = texture2D(tDiffuse, vUv - offset).b;
+        vec3 col = vec3(r, g, b);
+
+        vec3 crimsonGrade = vec3(col.r * 1.12 + 0.012, col.g * 0.87, col.b * 0.83);
+        col = mix(col, crimsonGrade, uGradeMix);
+
+        float grain = (hash12(vUv * vec2(1280.0, 720.0) + fract(uTime * 17.3) * 100.0) - 0.5) * uGrain;
+        col += grain * (0.35 + 0.65 * dot(col, vec3(0.299, 0.587, 0.114)));
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+      }
+    `,
+  };
   try {
     const renderTarget = new THREE.WebGLMultisampleRenderTarget(
       Math.floor(window.innerWidth * dpr),
@@ -143,10 +190,12 @@ export function initMapsScene(rootEl, navigate) {
     );
     const renderScene = new RenderPass(scene, camera);
     bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.45, 0.88);
+    cinemaPass = new ShaderPass(CinemaShader);
     composer = new EffectComposer(renderer, renderTarget);
     composer.setPixelRatio(dpr);
     composer.addPass(renderScene);
     composer.addPass(bloomPass);
+    composer.addPass(cinemaPass);
   } catch {
     composer = null;
   }
@@ -390,14 +439,20 @@ export function initMapsScene(rootEl, navigate) {
   const globeMat = new THREE.ShaderMaterial({
     uniforms: globeUniforms,
     vertexShader: `
+      uniform vec3 uSunDir;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       varying vec3 vLocalPos;
+      varying vec3 vLocalSun;
       void main() {
         vLocalPos = position;
         vec4 worldPosition = modelMatrix * vec4(position, 1.0);
         vWorldPos = worldPosition.xyz;
         vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        vec3 c0 = vec3(modelMatrix[0][0], modelMatrix[0][1], modelMatrix[0][2]);
+        vec3 c1 = vec3(modelMatrix[1][0], modelMatrix[1][1], modelMatrix[1][2]);
+        vec3 c2 = vec3(modelMatrix[2][0], modelMatrix[2][1], modelMatrix[2][2]);
+        vLocalSun = normalize(vec3(dot(c0, uSunDir), dot(c1, uSunDir), dot(c2, uSunDir)));
         gl_Position = projectionMatrix * viewMatrix * worldPosition;
       }
     `,
@@ -410,6 +465,7 @@ export function initMapsScene(rootEl, navigate) {
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       varying vec3 vLocalPos;
+      varying vec3 vLocalSun;
       ${NOISE_GLSL}
 
       void main() {
@@ -453,28 +509,35 @@ export function initMapsScene(rootEl, navigate) {
         vec3 cWarp = vec3(fbm(cloudSamplePos * 2.4 + vec3(uTime * 0.005, 0.0, 0.0)), fbm(cloudSamplePos * 2.4 + 3.7), 0.0);
         float cloudShadow = smoothstep(0.49, 0.74, fbm(cloudSamplePos * 3.1 + cWarp * 0.75));
 
-        // Crisp physical solar lighting (zero blowout!)
-        float ndotl = dot(N, uSunDir);
+        // Procedural terrain bump normal perturbation for realistic coastline & mountain ridge relief
+        vec3 tangentX = normalize(cross(abs(p.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), p));
+        vec3 tangentY = normalize(cross(p, tangentX));
+        float hCenter = (continent + (micro - 0.5) * 0.14) * landMask;
+        float hDx = (fbm(normalize(p + tangentX * 0.012) * 2.55 + warp * 0.65) + (micro - 0.5) * 0.14) * landMask;
+        float hDy = (fbm(normalize(p + tangentY * 0.012) * 2.55 + warp * 0.65) + (micro - 0.5) * 0.14) * landMask;
+        vec3 bumpLocal = normalize(p + tangentX * (hCenter - hDx) * 7.2 + tangentY * (hCenter - hDy) * 7.2);
+
+        // Crisp physical solar lighting + subtle terrain relief (preserves crisp previous Blue Marble look)
+        float ndotl = mix(dot(N, uSunDir), dot(bumpLocal, normalize(vLocalSun)), landMask * 0.55);
         float diffuse = smoothstep(-0.08, 0.68, ndotl);
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4);
         float twilight = exp(-pow((ndotl + 0.02) * 8.5, 2.0));
 
-        // Subtle atmospheric limb scatter over day side
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4);
-        vec3 skyTint = vec3(0.14, 0.42, 0.85) * fresnel * smoothstep(-0.15, 0.45, ndotl) * 0.55;
+        // Subtle atmospheric limb scatter over day side + subtle back-limb legibility
+        vec3 skyTint = vec3(0.14, 0.42, 0.85) * fresnel * (0.16 + 0.84 * smoothstep(-0.15, 0.45, ndotl)) * 0.55;
 
         // Subtle ocean sun glint
         vec3 H = normalize(uSunDir + V);
         float spec = pow(max(dot(N, H), 0.0), 54.0) * (1.0 - landMask) * smoothstep(0.0, 0.25, ndotl);
 
-        vec3 dayLit = albedo * (diffuse * 0.96 + 0.025) * (1.0 - cloudShadow * 0.30 * diffuse);
-        vec3 twilightGlow = vec3(0.26, 0.09, 0.03) * twilight * 0.32;
+        vec3 dayLit = albedo * (diffuse * 0.96 + 0.045) * (1.0 - cloudShadow * 0.30 * diffuse);
+        vec3 twilightGlow = vec3(0.05, 0.16, 0.40) * twilight * 0.22;
         vec3 nightLights = vec3(0.0);
-        if (landMask > 0.5 && ndotl < 0.02) {
-          float cityNoise = fbm(p * 34.0);
-          if (cityNoise > 0.62) {
-            float nightMask = 1.0 - smoothstep(-0.22, 0.02, ndotl);
-            nightLights = vec3(1.0, 0.68, 0.25) * smoothstep(0.62, 0.80, cityNoise) * nightMask * 0.85;
-          }
+        if (landMask > 0.5 && ndotl < 0.0) {
+          float regionMask = smoothstep(0.64, 0.80, fbm(p * 16.0));
+          float cityDot = smoothstep(0.74, 0.88, noise(p * 115.0));
+          float nightMask = 1.0 - smoothstep(-0.26, 0.0, ndotl);
+          nightLights = vec3(1.0, 0.84, 0.55) * cityDot * regionMask * nightMask * 0.36;
         }
 
         vec3 finalColor = dayLit + twilightGlow + skyTint + vec3(0.35, 0.52, 0.72) * spec * 0.42 + nightLights;
@@ -573,8 +636,8 @@ export function initMapsScene(rootEl, navigate) {
         float lit = smoothstep(-0.10, 0.52, ndotl);
         float twilight = exp(-pow((ndotl + 0.02) * 8.0, 2.0));
 
-        vec3 cloudCol = mix(vec3(0.02, 0.03, 0.06), vec3(0.84, 0.88, 0.94), lit);
-        cloudCol += vec3(0.32, 0.14, 0.06) * twilight * 0.35;
+        vec3 cloudCol = mix(vec3(0.04, 0.06, 0.12), vec3(0.86, 0.90, 0.95), lit);
+        cloudCol += vec3(0.16, 0.28, 0.48) * twilight * 0.22;
 
         if (uRumbleRadius > 0.08 || uStormMix > 0.01) {
           float cosArc = clamp(dot(p, normalize(uParadisPos)), -1.0, 1.0);
@@ -627,7 +690,7 @@ export function initMapsScene(rootEl, navigate) {
       void main() {
         float rim = pow(0.62 - dot(vViewNormal, vec3(0.0, 0.0, 1.0)), 4.4);
         float daySide = smoothstep(-0.22, 0.45, dot(normalize(vWorldNormal), uSunDir));
-        gl_FragColor = vec4(uGlowColor, 1.0) * rim * (0.12 + 0.88 * daySide) * uIntensity;
+        gl_FragColor = vec4(uGlowColor, 1.0) * rim * (0.16 + 0.84 * daySide) * uIntensity;
       }
     `,
   });
@@ -761,6 +824,21 @@ export function initMapsScene(rootEl, navigate) {
   pathsGroup.add(pathsSpin);
   globeGroup.add(pathsGroup);
 
+  const shockRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.4, 2.2, 64),
+    new THREE.MeshBasicMaterial({
+      color: 0xffe484,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  shockRing.rotation.x = -Math.PI / 2;
+  shockRing.position.y = 0.6;
+  pathsGroup.add(shockRing);
+
   const pTrunk = new THREE.Mesh(
     new THREE.CylinderGeometry(3.2, 11, 780, 32, 1, true),
     new THREE.MeshBasicMaterial({
@@ -805,7 +883,68 @@ export function initMapsScene(rootEl, navigate) {
     ];
     const tMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 36, 0.55, 8, false), pThreadMat);
     pathsSpin.add(tMesh);
+    // Fractal secondary Paths sub-branching off mid-canopy
+    if (i % 3 === 0) {
+      const forkAng = ang + (Math.random() - 0.5) * 0.75;
+      const midPt = pts[1].clone().lerp(pts[2], 0.45);
+      const branchPts = [
+        midPt,
+        midPt.clone().add(new THREE.Vector3(Math.cos(forkAng) * 55, 110, Math.sin(forkAng) * 55)),
+        midPt.clone().add(new THREE.Vector3(Math.cos(forkAng) * 140, 250 + Math.random() * 140, Math.sin(forkAng) * 140)),
+      ];
+      const bMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(branchPts), 20, 0.34, 6, false), pThreadMat);
+      pathsSpin.add(bMesh);
+    }
   }
+
+  // Upper-atmosphere Coordinate lightning arcs radiating across Paradis at 10.4s
+  const lightningMat = new THREE.LineBasicMaterial({
+    color: 0xf4d3ff,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  for (let l = 0; l < 4; l++) {
+    const boltPts = [];
+    const baseAng = (l / 4) * Math.PI * 2 + 0.3;
+    for (let s = 0; s <= 12; s++) {
+      const f = s / 12;
+      const rSpan = 2 + f * 26;
+      const angle = baseAng + Math.sin(f * 6.0 + l) * 0.35;
+      boltPts.push(new THREE.Vector3(Math.cos(angle) * rSpan, 1.5 + Math.sin(f * Math.PI) * 5.5 + (Math.random() - 0.5) * 2.2, Math.sin(angle) * rSpan));
+    }
+    const boltGeo = new THREE.BufferGeometry().setFromPoints(boltPts);
+    pathsSpin.add(new THREE.Line(boltGeo, lightningMat));
+  }
+
+  // Instanced 3D Colossal Titan Silhouettes marching along the live Rumbling wavefront
+  const titanCount = 360;
+  const titanGeom = new THREE.ConeGeometry(0.28, 1.75, 5);
+  titanGeom.translate(0, 0.875, 0);
+  const titanMat = new THREE.MeshBasicMaterial({ color: 0x160503, transparent: true, opacity: 0.94 });
+  const instancedTitans = new THREE.InstancedMesh(titanGeom, titanMat, titanCount);
+  instancedTitans.frustumCulled = false;
+  instancedTitans.visible = false;
+  globeGroup.add(instancedTitans);
+
+  const titanMeta = [];
+  const titanDummy = new THREE.Object3D();
+  const titanNormal = new THREE.Vector3();
+  const titanUp = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < titanCount; i++) {
+    titanMeta.push({
+      az: (i / titanCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.04,
+      lag: (Math.random() - 0.5) * 2.2,
+      scaleXZ: 0.65 + Math.random() * 0.65,
+      scaleY: 0.75 + Math.random() * 0.85,
+      phase: Math.random() * Math.PI * 2,
+    });
+    titanDummy.scale.set(0, 0, 0);
+    titanDummy.updateMatrix();
+    instancedTitans.setMatrixAt(i, titanDummy.matrix);
+  }
+  instancedTitans.instanceMatrix.needsUpdate = true;
 
   // --- 9. REGION NODES, LABELS, FLEET ARCS & MEMORY SHARDS ---
   function latLonToVector3(lat, lon, r) {
@@ -874,6 +1013,17 @@ export function initMapsScene(rootEl, navigate) {
   pathsGroup.scale.set(0.08, 0.005, 0.08);
   const marleyVec = latLonToVector3(regionData[1].lat, regionData[1].lon, radius + 1);
   const midEastVec = latLonToVector3(regionData[2].lat, regionData[2].lon, radius + 1);
+
+  // Geodesic arc distances from Paradis for live regional fall alerts
+  const regionMilestones = regionData.slice(1).map((data) => {
+    const dir = latLonToVector3(data.lat, data.lon, 1).normalize();
+    return {
+      id: data.id,
+      name: data.name,
+      arcDist: Math.acos(Math.max(-1, Math.min(1, pAxis.dot(dir)))) * radius,
+      fired: false,
+    };
+  });
 
   const fleetGroup = new THREE.Group();
   globeGroup.add(fleetGroup);
@@ -961,7 +1111,7 @@ export function initMapsScene(rootEl, navigate) {
     thud.frequency.setValueAtTime(60, now);
     thud.frequency.exponentialRampToValueAtTime(22, now + 0.45);
     thudGain.gain.setValueAtTime(0.001, now);
-    thudGain.gain.linearRampToValueAtTime(0.32, now + 0.035);
+    thudGain.gain.linearRampToValueAtTime(0.22, now + 0.035);
     thudGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.65);
     thud.connect(thudGain).connect(audioCtx.destination);
     thud.start(now);
@@ -976,7 +1126,7 @@ export function initMapsScene(rootEl, navigate) {
       lp.frequency.exponentialRampToValueAtTime(48, now + 0.55);
       const nGain = audioCtx.createGain();
       nGain.gain.setValueAtTime(0.001, now);
-      nGain.gain.linearRampToValueAtTime(0.14, now + 0.04);
+      nGain.gain.linearRampToValueAtTime(0.10, now + 0.04);
       nGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.6);
       nSrc.connect(lp).connect(nGain).connect(audioCtx.destination);
       nSrc.start(now);
@@ -1155,17 +1305,219 @@ export function initMapsScene(rootEl, navigate) {
   bioBtn.addEventListener('click', onBioToggle);
 
   const rumbleState = {
-    speed: 0,
+    arcFrac: 0,
+    coverage: 0,
     cloudSpeed: 0.014,
     tremorStrength: 0,
     pathsPulse: 0,
   };
+  const camBaseTarget = { x: 0, y: 0, z: 0 };
   let lastStepTime = -999;
+  let rumbleStartTime = 0;
+  let displayPop = globalPopulation;
+  let rumbleTl = null;
+  let voiceAudio = null;
+  let activeCueIdx = -1;
+  let cueJpSpan = null;
+  let cueEnSpan = null;
+  let broadcastElRef = null;
+  const theaterEl = q('rumbling-theater');
+  const theaterChrome = theaterEl ? theaterEl.querySelector('.theater-chrome') : null;
+  const theaterTimerEl = q('theater-timer');
+  const theaterProgEl = q('theater-progress');
+  const theaterActionsEl = q('theater-actions');
+  const replayBtn = q('btn-replay');
+  const resetOrbitBtn = q('btn-reset-orbit');
+  const camModeBtn = q('btn-cam-mode');
+  const theaterSizeBtn = q('btn-theater-size');
+  const regionAlertToast = q('region-alert-toast');
+  const regionAlertName = q('region-alert-name');
+  const rumbleVideo = q('rumbling-video');
+  const pathsAnamorphic = q('paths-anamorphic');
+  let videoRouted = false;
+  let stepIntervalId = null;
+  let sequenceFinished = false;
+  let autoCam = true;
+  let analyser = null;
+  let freqData = null;
+
+  const onCamModeToggle = () => {
+    autoCam = !autoCam;
+    if (camModeBtn) {
+      camModeBtn.textContent = autoCam ? 'AUTO CAM' : 'FREE ORBIT';
+      camModeBtn.classList.toggle('active', !autoCam);
+    }
+    if (autoCam && isRumbling) {
+      const isCompact = window.innerWidth <= 960;
+      gsap.to(camBaseTarget, { x: isCompact ? 0 : -20, y: isCompact ? 12 : -1, z: 0, duration: 1.2, ease: 'power2.out' });
+      gsap.to(camera.position, { x: isCompact ? 0 : -20, y: isCompact ? 12 : -1, z: isCompact ? 130 : 114, duration: 1.4, ease: 'power2.out' });
+    }
+  };
+  const onTheaterSizeToggle = () => {
+    if (!theaterEl || !theaterSizeBtn) return;
+    const expanded = theaterEl.classList.toggle('theater-expanded');
+    theaterSizeBtn.textContent = expanded ? 'DOCK' : 'EXPAND';
+    theaterSizeBtn.classList.toggle('active', expanded);
+  };
+  if (camModeBtn) camModeBtn.addEventListener('click', onCamModeToggle);
+  if (theaterSizeBtn) theaterSizeBtn.addEventListener('click', onTheaterSizeToggle);
+
+  const formatMmSs = (sec) => {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  };
+
+  const speechCues = [
+    { start: 0.0, end: 3.6, jp: '壁を失ってまで攻撃するなんて！', en: 'To think he would even sacrifice the walls just to attack!', speaker: 'witness' },
+    { start: 3.8, end: 7.3, jp: 'マーレに集結した連合軍を潰すだけなら…', en: 'If all he wanted was to crush the allied forces gathered in Marley...', speaker: 'witness' },
+    { start: 7.4, end: 10.0, jp: 'それだけなら、こんなに…！', en: 'If that were all... why this much?!', speaker: 'witness' },
+    { start: 10.4, end: 14.9, jp: 'すべてのユミルの民に告ぐ。', en: 'Hear me, all Subjects of Ymir.', speaker: 'eren' },
+    { start: 15.2, end: 18.7, jp: 'あ… 今、エレンの声が…', en: "Just now... Eren's voice...", speaker: 'witness' },
+    { start: 19.0, end: 22.4, jp: '俺の名は、エレン・イェーガー。', en: 'My name is Eren Yeager.', speaker: 'eren' },
+    { start: 22.6, end: 29.2, jp: '始祖の巨人の力を介し、すべてのユミルの民へ話しかけている。', en: 'I am speaking to all Subjects of Ymir via the power of the Founding Titan.', speaker: 'eren' },
+    { start: 29.5, end: 38.2, jp: 'パラディ島にある全ての壁の硬質化は解かれ、その中に埋められていた全ての巨人は、歩み始めた。', en: 'The hardening of all walls on Paradis has been undone, and all Titans buried inside have begun their march.', speaker: 'eren' },
+    { start: 38.5, end: 46.5, jp: '俺の目的は、俺が生まれ育ったパラディ島の人々を守ることにある。', en: 'My goal is to protect the people of Paradis Island, where I was born and raised.', speaker: 'eren' },
+    { start: 46.7, end: 52.6, jp: 'しかし世界は、パラディ島の人々が死滅することを望み、', en: 'However, the world wishes for the people of Paradis Island to perish,', speaker: 'eren' },
+    { start: 52.8, end: 60.2, jp: 'この島のみならず、すべてのユミルの民が殺され尽くすまで止まらないだろう。', en: 'and will not stop until not only this island, but all Subjects of Ymir are slaughtered.', speaker: 'eren' },
+    { start: 60.5, end: 63.6, jp: '俺は、その望みを拒む。', en: 'I reject that desire.', speaker: 'eren' },
+    { start: 63.8, end: 71.0, jp: '壁の巨人は、この島の外にあるすべての地表を踏み鳴らす。', en: 'The Wall Titans shall trample all earth outside this island.', speaker: 'eren' },
+    { start: 71.2, end: 77.8, jp: 'そこにある命を……この世から駆逐するまで。', en: 'Until all life existing there... has been exterminated from this world.', speaker: 'eren' },
+  ];
 
   const triggerBtn = q('btn-trigger');
+  const resetRumblingSequence = (autoReplay = false) => {
+    timeouts.forEach((id) => clearTimeout(id));
+    timeouts.length = 0;
+    intervals.forEach((id) => clearInterval(id));
+    intervals.length = 0;
+    stepIntervalId = null;
+    if (rumbleTl) {
+      rumbleTl.kill();
+      rumbleTl = null;
+    }
+    if (rumbleOsc) {
+      try {
+        rumbleOsc.stop();
+        rumbleOsc.disconnect();
+      } catch {
+        // Ignore already-stopped oscillator
+      }
+      rumbleOsc = null;
+    }
+    if (rumbleSub) {
+      try {
+        rumbleSub.stop();
+        rumbleSub.disconnect();
+      } catch {
+        // Ignore already-stopped oscillator
+      }
+      rumbleSub = null;
+    }
+    if (rumbleVideo) {
+      rumbleVideo.pause();
+      rumbleVideo.currentTime = 0;
+    }
+    if (voiceAudio) {
+      voiceAudio.pause();
+      voiceAudio = null;
+    }
+
+    isRumbling = false;
+    sequenceFinished = false;
+    autoCam = true;
+    activeCueIdx = -1;
+    regionMilestones.forEach((m) => (m.fired = false));
+    if (regionAlertToast) regionAlertToast.classList.remove('visible');
+    if (camModeBtn) {
+      camModeBtn.textContent = 'AUTO CAM';
+      camModeBtn.classList.remove('active');
+    }
+    if (theaterSizeBtn && theaterEl) {
+      theaterEl.classList.remove('theater-expanded');
+      theaterSizeBtn.textContent = 'EXPAND';
+      theaterSizeBtn.classList.remove('active');
+    }
+    rumbleState.arcFrac = 0;
+    rumbleState.coverage = 0;
+    rumbleState.cloudSpeed = 0.014;
+    rumbleState.tremorStrength = 0;
+    rumbleState.pathsPulse = 0;
+    globeUniforms.uRumbleRadius.value = 0;
+    cloudMat.uniforms.uStormMix.value = 0;
+    if (cinemaPass) {
+      cinemaPass.uniforms.uGradeMix.value = 0;
+      cinemaPass.uniforms.uChromatic.value = 0;
+      cinemaPass.uniforms.uGrain.value = 0;
+    }
+    instancedTitans.visible = false;
+    lightningMat.opacity = 0;
+    displayPop = globalPopulation;
+    counterEl.innerText = formatNumber(globalPopulation);
+    counterEl.classList.remove('critical');
+    landmassEl.innerText = '0.00%';
+
+    rootEl.classList.remove('is-rumbling');
+    q('warning-overlay').classList.remove('active');
+    if (theaterChrome) theaterChrome.classList.remove('rumble-active');
+    if (theaterActionsEl) theaterActionsEl.classList.remove('ready');
+    if (theaterProgEl) theaterProgEl.style.width = '0%';
+    if (theaterTimerEl) theaterTimerEl.textContent = '00:00 / 01:18';
+    if (broadcastElRef) gsap.set(broadcastElRef, { opacity: 0 });
+    if (theaterEl) gsap.to(theaterEl, { opacity: 0, scale: 0.92, duration: 0.6, ease: 'power2.in' });
+
+    pathsGroup.visible = false;
+    pathsGroup.scale.set(0.08, 0.005, 0.08);
+    pTrunk.material.opacity = 0;
+    pCore.material.opacity = 0;
+    pThreadMat.opacity = 0;
+    shockRing.material.opacity = 0;
+    emberMat.opacity = 0;
+    ashMat.opacity = 0;
+
+    gsap.to(starUniforms.uOpacity, { value: 1.0, duration: 1.4 });
+    gsap.to(satRing1.material, { opacity: 0.2, duration: 1.2 });
+    gsap.to(satRing2.material, { opacity: 0.14, duration: 1.2 });
+    gsap.to(atmosUniforms.uGlowColor.value, { r: 0.227, g: 0.545, b: 1.0, duration: 1.5 });
+    gsap.to(atmosUniforms.uIntensity, { value: 0.95, duration: 1.5 });
+    if (bloomPass) gsap.to(bloomPass, { strength: 0.32, threshold: 0.88, duration: 1.5 });
+
+    if (autoReplay) {
+      addTimeout(() => onTriggerRumbling(), 120);
+      return;
+    }
+
+    q('event-status').innerText = 'Monitoring';
+    q('event-status').style.color = '#fff';
+    q('status-dot').style.backgroundColor = 'var(--hud-cyan)';
+    q('status-dot').style.boxShadow = '0 0 5px var(--hud-cyan)';
+    q('landmass-dot').style.backgroundColor = '#4b5563';
+    nodes.forEach((n) => (n.visible = true));
+    fleetGroup.visible = true;
+    labelsContainer.style.opacity = '1';
+    triggerBtn.style.display = '';
+    triggerBtn.style.pointerEvents = 'auto';
+    gsap.fromTo(triggerBtn, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.8 });
+    bioBtn.style.display = '';
+    gsap.to(bioBtn, { opacity: 1, duration: 0.8 });
+    gsap.to(camBaseTarget, { x: 0, y: 0, z: 0, duration: 1.6, ease: 'power3.out' });
+    gsap.to(camera.position, { x: 0, y: 12, z: 168, duration: 1.8, ease: 'power3.out' });
+    gsap.to(camera, { fov: 38, duration: 1.2, onUpdate: () => camera.updateProjectionMatrix() });
+  };
+
+  const onReplayClick = () => resetRumblingSequence(true);
+  const onResetOrbitClick = () => resetRumblingSequence(false);
+  if (replayBtn) replayBtn.addEventListener('click', onReplayClick);
+  if (resetOrbitBtn) resetOrbitBtn.addEventListener('click', onResetOrbitClick);
+
   const onTriggerRumbling = () => {
     initAudio();
     isRumbling = true;
+    sequenceFinished = false;
+    rumbleStartTime = clock.getElapsedTime();
+    activeCueIdx = -1;
+    if (theaterActionsEl) theaterActionsEl.classList.remove('ready');
     rootEl.classList.add('is-rumbling');
     triggerBtn.style.pointerEvents = 'none';
     gsap.to(triggerBtn, { opacity: 0, y: 12, duration: 0.7, ease: 'power2.in', onComplete: () => (triggerBtn.style.display = 'none') });
@@ -1177,135 +1529,262 @@ export function initMapsScene(rootEl, navigate) {
     gsap.to(bioBtn, { opacity: 0, duration: 0.6, onComplete: () => (bioBtn.style.display = 'none') });
 
     counterEl.classList.add('critical');
-    q('event-status').innerText = 'COORDINATE AWAKENING';
-    q('event-status').style.color = '#ffe066';
-    q('status-dot').style.backgroundColor = '#ffe066';
-    q('status-dot').style.boxShadow = '0 0 12px #ffe066';
+    q('event-status').innerText = 'WALL BREACH DETECTED';
+    q('event-status').style.color = '#ff9d47';
+    q('status-dot').style.backgroundColor = '#ff9d47';
+    q('status-dot').style.boxShadow = '0 0 12px #ff9d47';
     q('landmass-dot').style.backgroundColor = 'var(--neon-red)';
 
-    // Hero framing on Paradis (three-quarter view so the Paths pillar projects across space)
-    const heroAim = new THREE.Vector3(0.24, 0.14, 0.96).normalize();
+    broadcastElRef = q('broadcast-text');
+    cueJpSpan = document.createElement('span');
+    cueJpSpan.className = 'jp-line';
+    cueEnSpan = document.createElement('span');
+    cueEnSpan.className = 'en-line';
+    broadcastElRef.replaceChildren(cueJpSpan, cueEnSpan);
+
+    // Reveal the Hollywood Split-Theater 4K Anime Paths Feed & play with audio
+    if (theaterEl) {
+      gsap.to(theaterEl, { opacity: 1, scale: 1, duration: 1.35, ease: 'power3.out' });
+    }
+    if (rumbleVideo) {
+      rumbleVideo.currentTime = 0;
+      rumbleVideo.volume = 0.96;
+      if (audioCtx && !videoRouted) {
+        try {
+          const vSrc = audioCtx.createMediaElementSource(rumbleVideo);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.78;
+          freqData = new Uint8Array(analyser.frequencyBinCount);
+          const vGain = audioCtx.createGain();
+          vGain.gain.value = 1.0;
+          vSrc.connect(analyser).connect(vGain).connect(audioCtx.destination);
+          videoRouted = true;
+        } catch {
+          // Fallback to native HTMLVideoElement audio output
+        }
+      }
+      rumbleVideo.play().catch(() => {
+        // Fallback audio-only track if video playback is blocked
+        voiceAudio = new Audio('/audio/eren-rumbling-jp.mp3');
+        voiceAudio.volume = 0.96;
+        voiceAudio.play().catch(() => {});
+      });
+    }
+
+    // Beat 1 (0.0s -> 10.4s): Oblique orbital push-in across Paradis curvature
+    const isCompact = window.innerWidth <= 960;
+    const heroAim = new THREE.Vector3(0.26, 0.16, 0.95).normalize();
     const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(pAxis, heroAim));
     gsap.to(globeGroup.rotation, { x: euler.x, y: euler.y, z: euler.z, duration: 3.4, ease: 'power3.inOut' });
-    gsap.to(camera.position, { x: 0, y: -2, z: 108, duration: 3.8, ease: 'power3.inOut' });
-
-    gsap.to(starUniforms.uOpacity, { value: 0.28, duration: 3.0 });
-    gsap.to(satRing1.material, { opacity: 0, duration: 1.6 });
-    gsap.to(satRing2.material, { opacity: 0, duration: 1.6 });
-
-    // Act 1: Coordinate Paths lightning flash & towering Paths tree eruption
-    const pathsFlash = q('paths-flash');
-    addTimeout(() => {
-      playCoordinateChime();
-      if (pathsFlash) {
-        gsap.to(pathsFlash, {
-          opacity: 0.9,
-          duration: 0.18,
-          ease: 'power2.out',
-          onComplete: () => gsap.to(pathsFlash, { opacity: 0, duration: 2.0, ease: 'power2.out' }),
-        });
-      }
-      pathsGroup.visible = true;
-      gsap.to(pathsGroup.scale, { x: 1, y: 1, z: 1, duration: 2.4, ease: 'expo.out' });
-      gsap.to(pTrunk.material, { opacity: 0.22, duration: 2.2, ease: 'power2.out' });
-      gsap.to(pCore.material, { opacity: 0.42, duration: 1.8, ease: 'power2.out' });
-      gsap.to(pThreadMat, { opacity: 0.46, duration: 2.4, ease: 'power2.out' });
-      gsap.to(rumbleState, { pathsPulse: 1, duration: 2.0 });
-    }, 450);
-
-    // Act 2: Unhardening, Crimson Storm Clouds, Marching Footsteps & Steam Ignition
-    addTimeout(() => {
-      q('event-status').innerText = 'THE RUMBLING';
-      q('event-status').style.color = 'var(--neon-red)';
-      q('status-dot').style.backgroundColor = 'var(--neon-red)';
-      q('status-dot').style.boxShadow = '0 0 12px var(--neon-red)';
-      q('warning-overlay').classList.add('active');
-
-      // Deep cinematic sub-bass drone
-      const now = audioCtx.currentTime;
-      const lp = audioCtx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(85, now);
-      lp.frequency.linearRampToValueAtTime(165, now + 5.0);
-
-      rumbleGain = audioCtx.createGain();
-      rumbleGain.gain.setValueAtTime(0.0001, now);
-      rumbleGain.gain.linearRampToValueAtTime(0.32, now + 3.8);
-
-      rumbleOsc = audioCtx.createOscillator();
-      rumbleOsc.type = 'sawtooth';
-      rumbleOsc.frequency.setValueAtTime(36, now);
-
-      rumbleSub = audioCtx.createOscillator();
-      rumbleSub.type = 'sine';
-      rumbleSub.frequency.setValueAtTime(28, now);
-
-      rumbleOsc.connect(lp).connect(rumbleGain).connect(audioCtx.destination);
-      rumbleSub.connect(rumbleGain);
-      rumbleOsc.start(now);
-      rumbleSub.start(now);
-
-      const fireStep = () => {
-        lastStepTime = clock.getElapsedTime();
-        playTitanFootstep();
-      };
-      fireStep();
-      addInterval(fireStep, 1220);
-
-      gsap.to(atmosUniforms.uGlowColor.value, { r: 0.92, g: 0.12, b: 0.04, duration: 3.5, ease: 'power2.inOut' });
-      gsap.to(atmosUniforms.uIntensity, { value: 1.22, duration: 3.5 });
-      gsap.to(cloudMat.uniforms.uStormMix, { value: 1, duration: 5.0, ease: 'power2.inOut' });
-      gsap.to(emberMat, { opacity: 0.92, duration: 2.5 });
-      gsap.to(ashMat, { opacity: 0.56, duration: 4.0 });
-      if (bloomPass) {
-        gsap.to(bloomPass, { strength: 0.54, threshold: 0.78, duration: 3.0 });
-      }
-      gsap.to(rumbleState, { speed: 2.65, cloudSpeed: 0.04, tremorStrength: 0.24, duration: 4.5, ease: 'power2.inOut' });
-    }, 2600);
-
-    const speech = [
-      'Hear me, all Subjects of Ymir.',
-      'My name is Eren Yeager.',
-      'I have undone the hardening of the walls on Paradis.',
-      'The Titans have begun their march.',
-      'My goal is to protect the people of Paradis.',
-      'But the world desires our extinction.',
-      'I reject that desire.',
-      'The Wall Titans shall trample all earth outside this island.',
-      'Until all life existing there... has been exterminated.',
-    ];
-    const broadcastEl = q('broadcast-text');
-    let sIdx = 0;
-    function showNextSubtitle() {
-      if (sIdx < speech.length) {
-        broadcastEl.innerText = speech[sIdx];
-        gsap.killTweensOf(broadcastEl);
-        gsap.fromTo(
-          broadcastEl,
-          { opacity: 0, scale: 0.95 },
-          {
-            opacity: 1,
-            scale: 1,
-            duration: 0.85,
-            ease: 'power2.out',
-            onComplete: () => {
-              gsap.to(broadcastEl, {
-                opacity: 0,
-                scale: 1.03,
-                duration: 0.75,
-                delay: 3.1,
-                ease: 'power2.in',
-                onComplete: () => {
-                  sIdx++;
-                  showNextSubtitle();
-                },
-              });
-            },
-          }
-        );
-      }
+    if (isCompact) {
+      gsap.to(camBaseTarget, { x: 0, y: 12, z: 0, duration: 3.4, ease: 'power3.inOut' });
+      gsap.to(camera.position, { x: 0, y: 12, z: 130, duration: 3.6, ease: 'power3.inOut' });
+    } else {
+      gsap.to(camBaseTarget, { x: -20, y: 0, z: 0, duration: 3.4, ease: 'power3.inOut' });
+      gsap.to(camera.position, { x: -14, y: 7, z: 104, duration: 3.6, ease: 'power3.inOut' });
     }
-    addTimeout(showNextSubtitle, 2200);
+
+    gsap.to(starUniforms.uOpacity, { value: 0.28, duration: 3.5 });
+    gsap.to(satRing1.material, { opacity: 0, duration: 1.8 });
+    gsap.to(satRing2.material, { opacity: 0, duration: 1.8 });
+
+    // Unified Master Timeline locked to the 00:00 -> 01:18 4K clip cue structure
+    const pathsFlash = q('paths-flash');
+    rumbleTl = gsap.timeline();
+
+    // Act 1B (10.4s): "すべてのユミルの民に告ぐ" — Coordinate lightning flash & Paths tree eruption
+    rumbleTl.call(
+      () => {
+        q('event-status').innerText = 'COORDINATE AWAKENING';
+        q('event-status').style.color = '#ffe066';
+        q('status-dot').style.backgroundColor = '#ffe066';
+        q('status-dot').style.boxShadow = '0 0 12px #ffe066';
+
+        playCoordinateChime();
+        if (pathsFlash) {
+          gsap.to(pathsFlash, {
+            opacity: 0.92,
+            duration: 0.16,
+            ease: 'power2.out',
+            onComplete: () => gsap.to(pathsFlash, { opacity: 0, duration: 2.0, ease: 'power2.out' }),
+          });
+        }
+        if (pathsAnamorphic) {
+          gsap.fromTo(
+            pathsAnamorphic,
+            { opacity: 0, scaleX: 0.15 },
+            {
+              opacity: 0.95,
+              scaleX: 1.15,
+              duration: 0.22,
+              ease: 'power3.out',
+              onComplete: () => gsap.to(pathsAnamorphic, { opacity: 0, scaleX: 1.45, duration: 1.35, ease: 'power2.out' }),
+            }
+          );
+        }
+        gsap.fromTo(shockRing.scale, { x: 0.4, y: 0.4, z: 0.4 }, { x: 18, y: 18, z: 18, duration: 2.2, ease: 'power3.out' });
+        gsap.fromTo(shockRing.material, { opacity: 0.85 }, { opacity: 0, duration: 2.2, ease: 'power2.out' });
+        gsap.fromTo(lightningMat, { opacity: 0.95 }, { opacity: 0, duration: 1.6, ease: 'power2.out' });
+        if (cinemaPass) {
+          gsap.fromTo(cinemaPass.uniforms.uChromatic, { value: 0.0065 }, { value: 0.0008, duration: 1.4, ease: 'power2.out' });
+        }
+        gsap.to(camera, {
+          fov: 34.5,
+          duration: 0.28,
+          ease: 'power2.out',
+          onComplete: () => gsap.to(camera, { fov: 40, duration: 1.8, ease: 'power2.out', onUpdate: () => camera.updateProjectionMatrix() }),
+          onUpdate: () => camera.updateProjectionMatrix(),
+        });
+        // Beat 2 (10.4s): Low-angle vertical reveal looking up at the towering Paths Coordinate tree
+        if (!isCompact && autoCam) {
+          gsap.to(camBaseTarget, { x: -20, y: 3, z: 0, duration: 2.6, ease: 'power3.out' });
+          gsap.to(camera.position, { x: -25, y: -15, z: 96, duration: 2.6, ease: 'power3.out' });
+        }
+        pathsGroup.visible = true;
+        gsap.to(pathsGroup.scale, { x: 1, y: 1, z: 1, duration: 2.5, ease: 'expo.out' });
+        gsap.to(pTrunk.material, { opacity: 0.22, duration: 2.0, ease: 'power2.out' });
+        gsap.to(pCore.material, { opacity: 0.44, duration: 1.8, ease: 'power2.out' });
+        gsap.to(pThreadMat, { opacity: 0.48, duration: 2.4, ease: 'power2.out' });
+        gsap.to(rumbleState, { pathsPulse: 1, duration: 1.8 });
+      },
+      null,
+      10.4
+    );
+
+    // Wall fracture & initial Paradis expansion (10.4s -> 29.5s)
+    rumbleTl.to(rumbleState, { arcFrac: 0.055, coverage: 0.03, duration: 19.1, ease: 'power2.in' }, 10.4);
+
+    // Act 2 (29.5s): "...全ての巨人は、歩み始めた" — Colossal Footsteps, Crimson Storm & Global March
+    rumbleTl.call(
+      () => {
+        q('event-status').innerText = 'THE RUMBLING';
+        q('event-status').style.color = 'var(--neon-red)';
+        q('status-dot').style.backgroundColor = 'var(--neon-red)';
+        q('status-dot').style.boxShadow = '0 0 12px var(--neon-red)';
+        q('warning-overlay').classList.add('active');
+        if (theaterChrome) theaterChrome.classList.add('rumble-active');
+
+        if (audioCtx) {
+          const now = audioCtx.currentTime;
+          const lp = audioCtx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(80, now);
+          lp.frequency.linearRampToValueAtTime(155, now + 5.0);
+
+          rumbleGain = audioCtx.createGain();
+          rumbleGain.gain.setValueAtTime(0.0001, now);
+          rumbleGain.gain.linearRampToValueAtTime(0.16, now + 3.5);
+
+          rumbleOsc = audioCtx.createOscillator();
+          rumbleOsc.type = 'sawtooth';
+          rumbleOsc.frequency.setValueAtTime(36, now);
+
+          rumbleSub = audioCtx.createOscillator();
+          rumbleSub.type = 'sine';
+          rumbleSub.frequency.setValueAtTime(28, now);
+
+          rumbleOsc.connect(lp).connect(rumbleGain).connect(audioCtx.destination);
+          rumbleSub.connect(rumbleGain);
+          rumbleOsc.start(now);
+          rumbleSub.start(now);
+        }
+
+        const fireStep = () => {
+          lastStepTime = clock.getElapsedTime();
+          playTitanFootstep();
+        };
+        fireStep();
+        stepIntervalId = addInterval(fireStep, 1180);
+
+        // Beat 3 (29.5s): ANNIHILATION BEGINS — Crane boom over Earth's fiery horizon + wide FOV impact + orbital sweep
+        if (autoCam) {
+          gsap.to(camera, {
+            fov: 35,
+            duration: 0.35,
+            ease: 'power2.out',
+            onComplete: () => gsap.to(camera, { fov: 43, duration: 2.6, ease: 'power3.out', onUpdate: () => camera.updateProjectionMatrix() }),
+            onUpdate: () => camera.updateProjectionMatrix(),
+          });
+          if (!isCompact) {
+            gsap.to(camBaseTarget, { x: -19.5, y: -2, z: 0, duration: 3.4, ease: 'power2.inOut' });
+            gsap.to(camera.position, {
+              x: -7,
+              y: 24,
+              z: 92,
+              duration: 3.4,
+              ease: 'power2.inOut',
+              onComplete: () => {
+                if (isRumbling && autoCam && !isCompact) {
+                  gsap.to(camera.position, { x: -27, y: 14, z: 112, duration: 20.4, ease: 'sine.inOut' });
+                }
+              },
+            });
+          } else {
+            gsap.to(camBaseTarget, { x: 0, y: 10, z: 0, duration: 3.2, ease: 'power2.inOut' });
+            gsap.to(camera.position, { x: 10, y: 26, z: 122, duration: 3.4, ease: 'power2.inOut' });
+          }
+        }
+        instancedTitans.visible = true;
+        if (cinemaPass) {
+          gsap.to(cinemaPass.uniforms.uGradeMix, { value: 1.0, duration: 6.0, ease: 'power2.inOut' });
+          gsap.to(cinemaPass.uniforms.uGrain, { value: 0.024, duration: 3.0 });
+        }
+        gsap.to(atmosUniforms.uGlowColor.value, { r: 0.92, g: 0.12, b: 0.04, duration: 4.0, ease: 'power2.inOut' });
+        gsap.to(atmosUniforms.uIntensity, { value: 1.22, duration: 4.0 });
+        gsap.to(cloudMat.uniforms.uStormMix, { value: 1, duration: 5.5, ease: 'power2.inOut' });
+        gsap.to(emberMat, { opacity: 0.92, duration: 2.2 });
+        gsap.to(ashMat, { opacity: 0.56, duration: 3.8 });
+        if (bloomPass) {
+          gsap.to(bloomPass, { strength: 0.52, threshold: 0.80, duration: 3.0 });
+        }
+        gsap.to(rumbleState, { cloudSpeed: 0.042, tremorStrength: 0.24, duration: 4.0, ease: 'power2.inOut' });
+      },
+      null,
+      29.5
+    );
+
+    // Phase 2 sweep across front hemisphere (29.5s -> 53.5s)
+    rumbleTl.to(rumbleState, { arcFrac: 0.56, coverage: 0.62, duration: 24.0, ease: 'power1.inOut' }, 29.5);
+
+    // Beat 4 (53.5s -> 77.2s): Wide extinction crane pullback framing full scorched planet in crimson void
+    rumbleTl.call(
+      () => {
+        if (autoCam) {
+          gsap.to(camera, { fov: 38, duration: 22.0, ease: 'power1.out', onUpdate: () => camera.updateProjectionMatrix() });
+          if (!isCompact) {
+            gsap.to(camBaseTarget, { x: -20, y: 0, z: 0, duration: 22.0, ease: 'power1.out' });
+            gsap.to(camera.position, { x: -20, y: -5, z: 134, duration: 22.0, ease: 'power1.out' });
+          } else {
+            gsap.to(camBaseTarget, { x: 0, y: 12, z: 0, duration: 22.0, ease: 'power1.out' });
+            gsap.to(camera.position, { x: 0, y: 8, z: 142, duration: 22.0, ease: 'power1.out' });
+          }
+        }
+      },
+      null,
+      53.5
+    );
+    rumbleTl.to(rumbleState, { arcFrac: 1.0, coverage: 1.0, duration: 23.7, ease: 'power2.out' }, 53.5);
+
+    // Act 3 Epilogue (77.6s): settle footsteps, ease sub-bass drone, reveal replay/reset controls
+    rumbleTl.call(
+      () => {
+        if (sequenceFinished) return;
+        sequenceFinished = true;
+        if (stepIntervalId) {
+          clearInterval(stepIntervalId);
+          stepIntervalId = null;
+        }
+        if (rumbleGain && audioCtx) {
+          rumbleGain.gain.cancelScheduledValues(audioCtx.currentTime);
+          rumbleGain.gain.linearRampToValueAtTime(0.02, audioCtx.currentTime + 2.8);
+        }
+        gsap.to(rumbleState, { tremorStrength: 0, duration: 1.8 });
+        if (theaterActionsEl) theaterActionsEl.classList.add('ready');
+      },
+      null,
+      77.6
+    );
   };
   triggerBtn.addEventListener('click', onTriggerRumbling);
 
@@ -1328,6 +1807,7 @@ export function initMapsScene(rootEl, navigate) {
 
     globeUniforms.uTime.value = t;
     starUniforms.uTime.value = t;
+    if (cinemaPass) cinemaPass.uniforms.uTime.value = t;
     sunHalo.lookAt(camera.position);
 
     // Gentle orbital motion of moon, satellites, and distant stars
@@ -1415,18 +1895,120 @@ export function initMapsScene(rootEl, navigate) {
       globeGroup.rotation.y += delta * 0.016;
       clouds.rotation.y += delta * rumbleState.cloudSpeed;
 
+      // Sync subtitles, theater progress & timeline directly to live 4K video playback
+      const durationSec = rumbleVideo && Number.isFinite(rumbleVideo.duration) && rumbleVideo.duration > 10 ? rumbleVideo.duration : 77.8;
+      const syncTime =
+        rumbleVideo && !rumbleVideo.paused && rumbleVideo.currentTime > 0
+          ? rumbleVideo.currentTime
+          : voiceAudio && !voiceAudio.paused && voiceAudio.currentTime > 0
+          ? voiceAudio.currentTime
+          : t - rumbleStartTime;
+      if (theaterTimerEl) theaterTimerEl.textContent = `${formatMmSs(Math.min(syncTime, durationSec))} / ${formatMmSs(durationSec)}`;
+      if (theaterProgEl) theaterProgEl.style.width = `${Math.min(100, (syncTime / durationSec) * 100).toFixed(2)}%`;
+      if (rumbleTl && Math.abs(rumbleTl.time() - syncTime) > 0.18 && syncTime < 78) {
+        rumbleTl.time(syncTime, false);
+      }
+      if (broadcastElRef && cueJpSpan && cueEnSpan) {
+        let nextIdx = -1;
+        for (let i = 0; i < speechCues.length; i++) {
+          if (syncTime >= speechCues[i].start && syncTime <= speechCues[i].end) {
+            nextIdx = i;
+            break;
+          }
+        }
+        if (nextIdx !== activeCueIdx) {
+          activeCueIdx = nextIdx;
+          gsap.killTweensOf(broadcastElRef);
+          if (nextIdx === -1) {
+            gsap.to(broadcastElRef, { opacity: 0, scale: 1.02, duration: 0.35, ease: 'power2.in' });
+          } else {
+            const cue = speechCues[nextIdx];
+            broadcastElRef.classList.toggle('speaker-witness', cue.speaker === 'witness');
+            cueJpSpan.textContent = cue.jp;
+            cueEnSpan.textContent = cue.en;
+            gsap.fromTo(broadcastElRef, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.4, ease: 'power2.out' });
+          }
+        }
+      }
+
       const maxArc = Math.PI * radius;
-      if (rumbleState.speed > 0 && rumblingRadius < maxArc + 4.0) {
-        rumblingRadius = Math.min(rumblingRadius + delta * rumbleState.speed, maxArc + 4.0);
-        globeUniforms.uRumbleRadius.value = rumblingRadius;
+      rumblingRadius = rumbleState.arcFrac * (maxArc + 2.5);
+      globeUniforms.uRumbleRadius.value = rumblingRadius;
+
+      // Live Web Audio AnalyserNode telemetry driving Paths voice reactivity & bass glow
+      let vocalReactive = 0;
+      let subReactive = 0;
+      if (analyser && freqData) {
+        analyser.getByteFrequencyData(freqData);
+        let subSum = 0;
+        for (let b = 0; b < 5; b++) subSum += freqData[b];
+        subReactive = subSum / (5 * 255);
+        let vocSum = 0;
+        for (let b = 5; b < 28; b++) vocSum += freqData[b];
+        vocalReactive = vocSum / (23 * 255);
+        if (theaterChrome) {
+          theaterChrome.style.setProperty('--bass-glow', (0.14 + subReactive * 0.34).toFixed(3));
+        }
+        if (cinemaPass && rumbleState.pathsPulse > 0.2) {
+          cinemaPass.uniforms.uChromatic.value = 0.0007 + subReactive * 0.0014;
+        }
       }
 
       if (pathsGroup.visible) {
         pathsSpin.rotation.y += delta * 0.085;
         if (rumbleState.pathsPulse > 0.2) {
-          const shimmer = 0.85 + 0.15 * Math.sin(t * 3.2);
-          pCore.material.opacity = 0.42 * shimmer * rumbleState.pathsPulse;
-          pThreadMat.opacity = 0.46 * (0.88 + 0.12 * Math.sin(t * 2.1 + 1.1)) * rumbleState.pathsPulse;
+          const shimmer = 0.85 + 0.15 * Math.sin(t * 3.2) + vocalReactive * 0.42;
+          pCore.material.opacity = Math.min(0.88, 0.42 * shimmer * rumbleState.pathsPulse);
+          pThreadMat.opacity = Math.min(0.82, (0.44 + vocalReactive * 0.28) * rumbleState.pathsPulse);
+        }
+      }
+
+      // Instanced 3D Colossal Titan silhouettes marching around the curved horizon wavefront
+      if (instancedTitans.visible) {
+        for (let i = 0; i < titanCount; i++) {
+          const tm = titanMeta[i];
+          const arc = rumblingRadius + tm.lag;
+          if (arc <= 0.5 || arc >= maxArc - 0.4) {
+            titanDummy.scale.set(0, 0, 0);
+            titanDummy.updateMatrix();
+            instancedTitans.setMatrixAt(i, titanDummy.matrix);
+            continue;
+          }
+          const ang = arc / radius;
+          const sinA = Math.sin(ang);
+          const cosA = Math.cos(ang);
+          const az = tm.az + t * 0.015;
+          const cosZ = Math.cos(az);
+          const sinZ = Math.sin(az);
+          titanNormal.set(
+            pAxis.x * cosA + (pU.x * cosZ + pV.x * sinZ) * sinA,
+            pAxis.y * cosA + (pU.y * cosZ + pV.y * sinZ) * sinA,
+            pAxis.z * cosA + (pU.z * cosZ + pV.z * sinZ) * sinA
+          );
+          titanDummy.position.copy(titanNormal).multiplyScalar(radius - 0.05);
+          titanDummy.quaternion.setFromUnitVectors(titanUp, titanNormal);
+          const marchBob = 0.85 + 0.15 * Math.abs(Math.sin(t * 2.6 + tm.phase));
+          titanDummy.scale.set(tm.scaleXZ, tm.scaleY * marchBob, tm.scaleXZ);
+          titanDummy.updateMatrix();
+          instancedTitans.setMatrixAt(i, titanDummy.matrix);
+        }
+        instancedTitans.instanceMatrix.needsUpdate = true;
+      }
+
+      // Geodesic Regional Fall Alerts as the wavefront engulfs Marley, Mid-East, and Hizuru
+      for (let i = 0; i < regionMilestones.length; i++) {
+        const rm = regionMilestones[i];
+        if (!rm.fired && rumblingRadius >= rm.arcDist + 1.5) {
+          rm.fired = true;
+          if (regionAlertToast && regionAlertName) {
+            regionAlertName.textContent = `${rm.name} ENGULFED`;
+            regionAlertToast.classList.add('visible');
+            addTimeout(() => {
+              if (regionAlertName.textContent.includes(rm.name)) {
+                regionAlertToast.classList.remove('visible');
+              }
+            }, 3400);
+          }
         }
       }
 
@@ -1483,28 +2065,33 @@ export function initMapsScene(rootEl, navigate) {
         ashGeo.attributes.position.needsUpdate = true;
       }
 
-      // Smooth Colossal Footstep damped sinusoidal camera tremor
-      const stepAge = t - lastStepTime;
-      if (stepAge >= 0 && stepAge < 1.1 && rumbleState.tremorStrength > 0.01) {
-        const decay = Math.exp(-stepAge * 4.4);
-        const ty = Math.sin(stepAge * 26) * rumbleState.tremorStrength * decay;
-        const tx = Math.cos(stepAge * 19) * rumbleState.tremorStrength * 0.45 * decay;
-        controls.target.set(tx, ty, 0);
-      } else {
-        controls.target.lerp(ORIGIN, Math.min(1, delta * 8));
+      // Smooth Colossal Footstep damped sinusoidal camera tremor around split-screen base target
+      if (autoCam) {
+        const stepAge = t - lastStepTime;
+        if (stepAge >= 0 && stepAge < 1.1 && rumbleState.tremorStrength > 0.01) {
+          const decay = Math.exp(-stepAge * 4.4);
+          const ty = Math.sin(stepAge * 26) * rumbleState.tremorStrength * decay;
+          const tx = Math.cos(stepAge * 19) * rumbleState.tremorStrength * 0.45 * decay;
+          controls.target.set(camBaseTarget.x + tx, camBaseTarget.y + ty, camBaseTarget.z);
+        } else {
+          controls.target.set(camBaseTarget.x, camBaseTarget.y, camBaseTarget.z);
+        }
       }
 
-      const theta = Math.min(rumblingRadius / radius, Math.PI);
-      const percentage = Math.min((1 - Math.cos(theta)) * 0.5, 1);
-      landmassEl.innerText = (percentage * 100).toFixed(2) + '%';
-      if (percentage > 0) {
-        const currentPop = globalPopulation * (1 - Math.pow(percentage, 1.18));
-        counterEl.innerText = formatNumber(Math.max(currentPop, 0));
-        if (currentPop <= 0 && counterEl.innerText !== '0') counterEl.innerText = '0';
-      }
+      const pct = Math.min(Math.max(rumbleState.coverage, 0), 1);
+      landmassEl.innerText = (pct * 100).toFixed(2) + '%';
+      const targetPop = globalPopulation * (1 - pct);
+      displayPop += (targetPop - displayPop) * Math.min(1, delta * 14);
+      if (pct >= 0.999) displayPop = 0;
+      counterEl.innerText = displayPop <= 0.5 ? '0' : formatNumber(displayPop);
     }
 
     controls.update();
+    if (isRumbling && autoCam && rumbleState.tremorStrength > 0.01) {
+      const stepAge = t - lastStepTime;
+      const pulseRoll = stepAge >= 0 && stepAge < 1.1 ? Math.sin(stepAge * 22) * 0.011 * rumbleState.tremorStrength * Math.exp(-stepAge * 4.5) : 0;
+      camera.rotation.z += pulseRoll + Math.sin(t * 0.35) * 0.004;
+    }
     if (composer) composer.render();
     else renderer.render(scene, camera);
   }
@@ -1523,10 +2110,26 @@ export function initMapsScene(rootEl, navigate) {
     if (animId) cancelAnimationFrame(animId);
     timeouts.forEach((id) => clearTimeout(id));
     intervals.forEach((id) => clearInterval(id));
+    if (rumbleTl) rumbleTl.kill();
+    if (rumbleVideo) {
+      rumbleVideo.pause();
+    }
+    if (voiceAudio) {
+      voiceAudio.pause();
+      voiceAudio.src = '';
+    }
+    gsap.killTweensOf(camBaseTarget);
+    if (theaterEl) gsap.killTweensOf(theaterEl);
     gsap.killTweensOf(camera.position);
     gsap.killTweensOf(camera);
     gsap.killTweensOf(globeGroup.rotation);
     gsap.killTweensOf(globeUniforms.uBioMix);
+    gsap.killTweensOf(starUniforms.uOpacity);
+    gsap.killTweensOf(satRing1.material);
+    gsap.killTweensOf(satRing2.material);
+    gsap.killTweensOf(atmosUniforms.uGlowColor.value);
+    gsap.killTweensOf(atmosUniforms.uIntensity);
+    if (bloomPass) gsap.killTweensOf(bloomPass);
     gsap.killTweensOf(cloudMat.uniforms.uOpacity);
     gsap.killTweensOf(cloudMat.uniforms.uStormMix);
     gsap.killTweensOf(pathsGroup.scale);
@@ -1538,9 +2141,22 @@ export function initMapsScene(rootEl, navigate) {
     gsap.killTweensOf(ashMat);
     gsap.killTweensOf(q('broadcast-text'));
     gsap.killTweensOf(q('paths-flash'));
+    if (pathsAnamorphic) gsap.killTweensOf(pathsAnamorphic);
+    if (cinemaPass) {
+      gsap.killTweensOf(cinemaPass.uniforms.uChromatic);
+      gsap.killTweensOf(cinemaPass.uniforms.uGradeMix);
+      gsap.killTweensOf(cinemaPass.uniforms.uGrain);
+    }
+    gsap.killTweensOf(lightningMat);
+    gsap.killTweensOf(shockRing.scale);
+    gsap.killTweensOf(shockRing.material);
     gsap.killTweensOf(triggerBtn);
     gsap.killTweensOf(bioBtn);
     rootEl.classList.remove('is-rumbling');
+    if (replayBtn) replayBtn.removeEventListener('click', onReplayClick);
+    if (resetOrbitBtn) resetOrbitBtn.removeEventListener('click', onResetOrbitClick);
+    if (camModeBtn) camModeBtn.removeEventListener('click', onCamModeToggle);
+    if (theaterSizeBtn) theaterSizeBtn.removeEventListener('click', onTheaterSizeToggle);
 
     controls.removeEventListener('start', onControlStart);
     controls.removeEventListener('end', onControlEnd);

@@ -20,8 +20,10 @@ export default function MapsPage() {
       <div className="cinematic-bar-top"></div>
       <div className="cinematic-bar-bottom"></div>
       <div className="scanlines"></div>
+      <div className="cinema-vignette"></div>
       <div id="warning-overlay"></div>
       <div id="paths-flash"></div>
+      <div id="paths-anamorphic"></div>
       <div id="warp-flash"></div>
 
       <div id="shard-flash">
@@ -31,6 +33,42 @@ export default function MapsPage() {
 
       {/* Neural Broadcast Subtitles */}
       <div id="broadcast-text" className="ui-layer"></div>
+
+      {/* Hollywood Split-Theater Paths Anime Feed */}
+      <div id="rumbling-theater" className="ui-layer">
+        <div className="theater-chrome">
+          <div className="theater-header interactive">
+            <span className="theater-live-dot"></span>
+            <span className="theater-title">PATHS FEED // COORDINATE</span>
+            <button id="btn-cam-mode" type="button" className="theater-mini-btn">
+              AUTO CAM
+            </button>
+            <button id="btn-theater-size" type="button" className="theater-mini-btn">
+              EXPAND
+            </button>
+            <span id="theater-timer" className="theater-clock">00:00 / 01:18</span>
+          </div>
+          <div className="theater-viewport">
+            <video id="rumbling-video" src="/video/eren-rumbling.mp4" playsInline preload="auto" />
+            <div className="theater-vignette"></div>
+            <div className="theater-reticle tl"></div>
+            <div className="theater-reticle tr"></div>
+            <div className="theater-reticle bl"></div>
+            <div className="theater-reticle br"></div>
+          </div>
+          <div className="theater-progress-track">
+            <div id="theater-progress"></div>
+          </div>
+          <div id="theater-actions" className="theater-actions interactive">
+            <button id="btn-replay" type="button" className="theater-action-btn primary">
+              [ REPLAY RUMBLING ]
+            </button>
+            <button id="btn-reset-orbit" type="button" className="theater-action-btn">
+              [ RESET ORBIT ]
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div id="canvas-container"></div>
       <div id="labels-container"></div>
@@ -63,8 +101,12 @@ export default function MapsPage() {
         </button>
       </div>
 
-      {/* Bottom Left: Status */}
+      {/* Bottom Left: Status + Regional Fall Alert */}
       <div className="ui-layer absolute bottom-8 left-8 flex flex-col gap-2">
+        <div id="region-alert-toast" className="region-alert-toast">
+          <span className="alert-tag">SIGNAL LOST</span>
+          <span id="region-alert-name" className="alert-name">---</span>
+        </div>
         <div className="flex items-center gap-3">
           <div className="w-1.5 h-1.5 bg-[var(--hud-cyan)] rounded-full animate-pulse shadow-[0_0_5px_var(--hud-cyan)]" id="status-dot"></div>
           <span className="text-[10px] tracking-widest text-gray-400">EVENT STATUS</span>
