@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import MapSwitcherBar from '../components/MapSwitcherBar';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { initMarleyMapScene } from '../scripts/marleyMapScene';
+import '../styles/map-switcher.css';
 import '../styles/marley-map.css';
 
 export default function MarleyMapPage() {
@@ -36,9 +38,12 @@ export default function MarleyMapPage() {
           </h1>
           <p className="text-xs tracking-[0.3em] text-[#ffffff] opacity-70 mt-1">GLOBAL MILITARY RADAR // MAINLAND SECURE</p>
         </div>
-        <Link to="/maps" className="interactive btn-return dynamic-border dynamic-text">
-          ← RETURN TO GLOBAL FEED
-        </Link>
+        <div className="flex flex-col items-end gap-2 interactive">
+          <Link to="/" className="btn-return dynamic-border dynamic-text">
+            ← ARCHIVES
+          </Link>
+          <MapSwitcherBar />
+        </div>
       </div>
 
       <div id="warrior-roster" className="ui-layer absolute top-32 left-8 w-64 bg-[#010408] bg-opacity-90 border dynamic-border p-4 shadow-lg">

@@ -13,6 +13,7 @@ const MarleyMapPage = lazy(() => import('./pages/MarleyMapPage'));
 const MikasaPage = lazy(() => import('./pages/MikasaPage'));
 const OdmTrainingPage = lazy(() => import('./pages/OdmTrainingPage'));
 const ParadisMapPage = lazy(() => import('./pages/ParadisMapPage'));
+const RegionalMapPage = lazy(() => import('./pages/RegionalMapPage'));
 const TitansPage = lazy(() => import('./pages/TitansPage'));
 const ZekePage = lazy(() => import('./pages/ZekePage'));
 
@@ -71,6 +72,12 @@ export default function App() {
 
           <Route path="/marley-map" element={<MarleyMapPage />} />
           <Route path="/marley-map.html" element={<Navigate to="/marley-map" replace />} />
+
+          <Route path="/mideast-map" element={<RegionalMapPage key="mideast" sector="mideast" />} />
+          <Route path="/mideast-map.html" element={<Navigate to="/mideast-map" replace />} />
+
+          <Route path="/hizuru-map" element={<RegionalMapPage key="hizuru" sector="hizuru" />} />
+          <Route path="/hizuru-map.html" element={<Navigate to="/hizuru-map" replace />} />
 
           <Route path="/odm-training" element={<OdmTrainingPage />} />
           <Route path="/odm-training.html" element={<Navigate to="/odm-training" replace />} />

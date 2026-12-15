@@ -479,7 +479,7 @@
 .page-maps #warning-overlay.active { animation: alarmFlash 2.6s ease-in-out infinite alternate; }
 @keyframes alarmFlash { 0% { opacity: 0.25; } 100% { opacity: 0.62; } }
 
-.page-maps #warp-flash { position: fixed; inset: 0; background: #ffffff; z-index: 9999; opacity: 0; pointer-events: none; transition: opacity 0.45s ease-in; }
+.page-maps #warp-flash { position: fixed; inset: 0; background: radial-gradient(circle at center, rgba(160, 235, 255, 0.25), #02040a 72%); z-index: 9999; opacity: 0; pointer-events: none; transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
 
 /* Map Labels */
 .page-maps #labels-container { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; transition: opacity 0.8s ease; }

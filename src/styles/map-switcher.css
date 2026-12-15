@@ -1,0 +1,43 @@
+.aot-map-switcher {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    background: rgba(4, 7, 14, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
+    backdrop-filter: blur(12px);
+}
+.aot-map-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    color: rgba(255, 255, 255, 0.65);
+    text-decoration: none;
+    border-radius: 2px;
+    border: 1px solid transparent;
+    transition: color 0.25s ease, background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    cursor: pointer;
+}
+.aot-map-tab:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.08);
+}
+.aot-map-tab.active {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: var(--tab-dot, #66d9ff);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--tab-dot, #66d9ff) 35%, transparent);
+}
+.aot-map-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--tab-dot, #66d9ff);
+    box-shadow: 0 0 8px var(--tab-dot, #66d9ff);
+}

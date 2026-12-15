@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import MapSwitcherBar from '../components/MapSwitcherBar';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { initMapsScene } from '../scripts/mapsScene';
+import '../styles/map-switcher.css';
 import '../styles/maps.css';
 
 export default function MapsPage() {
@@ -88,14 +90,7 @@ export default function MapsPage() {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
           </svg>
         </Link>
-        <div className="flex items-center gap-4 mt-1">
-          <Link to="/paradis-map" className="btn-minimal text-[var(--neon-red)]">
-            <span>[ PARADIS RADAR ]</span>
-          </Link>
-          <Link to="/marley-map" className="btn-minimal text-[var(--hud-cyan)]">
-            <span>[ MARLEY RADAR ]</span>
-          </Link>
-        </div>
+        <MapSwitcherBar />
         <button id="btn-biometrics" className="btn-minimal text-[var(--holo-yellow)] mt-1">
           <span>[ TOGGLE BIOMETRICS ]</span>
         </button>

@@ -1,0 +1,116 @@
+.page-regional-map {
+    margin: 0;
+    overflow: hidden;
+    background-color: #04060a;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--sector-accent, #ffaa00);
+    user-select: none;
+    min-height: 100vh;
+    width: 100%;
+    animation: regionalFadeIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes regionalFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+.page-regional-map #map-container { position: absolute; inset: 0; width: 100vw; height: 100vh; z-index: 1; }
+.page-regional-map #labels-container { position: absolute; inset: 0; width: 100vw; height: 100vh; z-index: 5; pointer-events: none; overflow: hidden; }
+.page-regional-map .map-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: rgba(255, 255, 255, 0.85);
+    text-shadow: 0 0 8px rgba(0, 0, 0, 0.95), 0 0 16px rgba(0, 0, 0, 0.95);
+    white-space: nowrap;
+    transition: opacity 0.15s ease;
+    will-change: transform, opacity;
+}
+.page-regional-map .crt-overlay {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.16) 50%), radial-gradient(circle, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.84) 100%);
+    background-size: 100% 4px, 100% 100%;
+    z-index: 10;
+    pointer-events: none;
+}
+.page-regional-map .ui-layer { position: absolute; z-index: 30; pointer-events: none; }
+.page-regional-map .interactive { pointer-events: auto; }
+.page-regional-map .top-bar {
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 1.5rem 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    background: linear-gradient(to bottom, rgba(4, 6, 10, 0.92), transparent);
+}
+.page-regional-map #target-reticle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 56px;
+    height: 56px;
+    border: 1px solid var(--sector-accent, #ffaa00);
+    border-radius: 50%;
+    transform: translate3d(var(--rx, -200px), var(--ry, -200px), 0) translate(-50%, -50%) scale(0);
+    pointer-events: none;
+    z-index: 15;
+    opacity: 0;
+    transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.page-regional-map #target-reticle::before,
+.page-regional-map #target-reticle::after { content: ''; position: absolute; background: var(--sector-accent, #ffaa00); }
+.page-regional-map #target-reticle::before { top: 50%; left: -10px; right: -10px; height: 1px; transform: translateY(-50%); }
+.page-regional-map #target-reticle::after { left: 50%; top: -10px; bottom: -10px; width: 1px; transform: translateX(-50%); }
+.page-regional-map #target-reticle.active {
+    opacity: 1;
+    transform: translate3d(var(--rx, -200px), var(--ry, -200px), 0) translate(-50%, -50%) scale(1);
+    animation: regionalSpin 4s linear infinite;
+}
+@keyframes regionalSpin {
+    from { transform: translate3d(var(--rx, -200px), var(--ry, -200px), 0) translate(-50%, -50%) scale(1) rotate(0deg); }
+    to { transform: translate3d(var(--rx, -200px), var(--ry, -200px), 0) translate(-50%, -50%) scale(1) rotate(360deg); }
+}
+.page-regional-map #data-panel {
+    position: absolute;
+    right: 36px;
+    top: 50%;
+    transform: translate3d(480px, -50%, 0);
+    width: 390px;
+    background: rgba(5, 8, 14, 0.86);
+    border: 1px solid var(--sector-accent, #ffaa00);
+    box-shadow: 0 0 32px rgba(0, 0, 0, 0.85), inset 0 0 28px color-mix(in srgb, var(--sector-accent, #ffaa00) 14%, transparent);
+    backdrop-filter: blur(14px);
+    padding: 2rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+}
+.page-regional-map #data-panel.active {
+    transform: translate3d(0, -50%, 0);
+    opacity: 1;
+    pointer-events: auto;
+}
+.page-regional-map .btn-sector {
+    font-family: 'Oswald', sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-size: 11px;
+    color: var(--sector-accent, #ffaa00);
+    border: 1px solid var(--sector-accent, #ffaa00);
+    padding: 7px 14px;
+    background: rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+.page-regional-map .btn-sector:hover,
+.page-regional-map .btn-sector.active {
+    background: var(--sector-accent, #ffaa00);
+    color: #05070b;
+    box-shadow: 0 0 18px color-mix(in srgb, var(--sector-accent, #ffaa00) 55%, transparent);
+}

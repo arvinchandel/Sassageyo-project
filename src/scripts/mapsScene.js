@@ -35,8 +35,8 @@ const regionData = [
     status: 'ACTIVE WARZONE',
     color: 0xffaa00,
     desc: 'A coalition currently locked in a brutal trench and naval war against Marley. They have developed advanced Anti-Titan Artillery capable of piercing the Armored Titan.',
-    link: '#',
-    btnText: 'RESTRICTED ACCESS',
+    link: '/mideast-map',
+    btnText: 'ENTER MID-EAST TACTICAL MAP',
     lat: 20,
     lon: 40,
   },
@@ -46,8 +46,8 @@ const regionData = [
     status: 'NEUTRAL / OBSERVING',
     color: 0xb855ff,
     desc: "An isolated, technologically advanced nation in the Orient. They harbor secret diplomatic ties to Paradis Island and are developing the world's first flying boat.",
-    link: '#',
-    btnText: 'RESTRICTED ACCESS',
+    link: '/hizuru-map',
+    btnText: 'ENTER HIZURU TACTICAL MAP',
     lat: 10,
     lon: 130,
   },
@@ -1219,10 +1219,14 @@ export function initMapsScene(rootEl, navigate) {
         statusEl.style.color = 'var(--neon-red)';
         q('btn-sat-text').style.color = 'var(--neon-red)';
         linkBtn.style.pointerEvents = 'auto';
-      } else if (data.id === 'mideast' || data.id === 'hizuru') {
+      } else if (data.id === 'mideast') {
         statusEl.style.color = '#ffaa00';
         q('btn-sat-text').style.color = '#ffaa00';
-        linkBtn.style.pointerEvents = 'none';
+        linkBtn.style.pointerEvents = 'auto';
+      } else if (data.id === 'hizuru') {
+        statusEl.style.color = '#c084fc';
+        q('btn-sat-text').style.color = '#c084fc';
+        linkBtn.style.pointerEvents = 'auto';
       } else {
         statusEl.style.color = 'var(--hud-cyan)';
         q('btn-sat-text').style.color = 'var(--hud-cyan)';
@@ -1259,12 +1263,12 @@ export function initMapsScene(rootEl, navigate) {
     const route = satBtn.getAttribute('data-route');
     if (!route || route === '#') return;
     dataPanel.classList.remove('active');
-    gsap.to(camera.position, { x: 0, y: 0, z: 54, duration: 1.2, ease: 'power4.in' });
-    gsap.to(camera, { fov: 96, duration: 1.2, ease: 'power4.in', onUpdate: () => camera.updateProjectionMatrix() });
+    gsap.to(camera.position, { x: 0, y: 0, z: 54, duration: 0.65, ease: 'power3.in' });
+    gsap.to(camera, { fov: 88, duration: 0.65, ease: 'power3.in', onUpdate: () => camera.updateProjectionMatrix() });
     q('warp-flash').style.opacity = 1;
     addTimeout(() => {
       navigate(route);
-    }, 1200);
+    }, 650);
   };
   satBtn.addEventListener('click', onSatelliteClick);
 

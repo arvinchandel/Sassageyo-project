@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import MapSwitcherBar from '../components/MapSwitcherBar';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { initParadisMapScene } from '../scripts/paradisMapScene';
+import '../styles/map-switcher.css';
 import '../styles/paradis-map.css';
 
 export default function ParadisMapPage() {
@@ -25,29 +27,29 @@ export default function ParadisMapPage() {
         <div>
           <h1
             id="main-title"
-            className="text-3xl font-bold tracking-[0.2em] text-[var(--radar-red)] transition-colors duration-500"
-            style={{ fontFamily: "'Oswald', sans-serif", textShadow: '0 0 10px rgba(255,26,26,0.5)' }}
+            className="text-3xl font-bold tracking-[0.2em] text-slate-200 transition-colors duration-500"
+            style={{ fontFamily: "'Oswald', sans-serif", textShadow: '0 2px 16px rgba(0, 0, 0, 0.85)' }}
           >
-            COMMAND TACTICAL BOARD
+            PARADIS ISLAND // COMMAND
           </h1>
-          <p className="text-xs tracking-[0.3em] opacity-70 mt-1">SATELLITE/HOLOGRAM FEED // PARADIS TOPOGRAPHY</p>
+          <p className="text-[11px] tracking-[0.3em] text-sky-300/80 mt-1">ORBITAL TOPOGRAPHIC RECONNAISSANCE // 3D RELIEF FEED</p>
         </div>
-        <div className="flex gap-4">
-          <button id="defcon-btn" className="interactive btn-defcon">
-            [ DEFCON 1 // NORMAL ]
-          </button>
-          <Link to="/maps" className="interactive btn-return">
-            GLOBAL FEED
-          </Link>
-          <Link to="/" className="interactive btn-return">
-            ← ABORT &amp; RETURN
-          </Link>
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex gap-4">
+            <button id="defcon-btn" className="interactive btn-defcon">
+              [ DEFCON 1 // NORMAL ]
+            </button>
+            <Link to="/" className="interactive btn-return">
+              ← ABORT &amp; RETURN
+            </Link>
+          </div>
+          <MapSwitcherBar />
         </div>
       </div>
 
       {/* Toggle & Threat Filter Controls */}
-      <div className="ui-layer absolute bottom-32 left-8 bg-black bg-opacity-80 p-4 border border-[var(--hud-cyan)] interactive text-xs tracking-widest space-y-2 shadow-2xl">
-        <p className="text-[var(--hud-cyan)] font-bold border-b border-[var(--hud-cyan)] pb-2 mb-2">&gt; TACTICAL LAYER FILTERS</p>
+      <div className="ui-layer tactical-glass absolute bottom-32 left-8 p-4 interactive text-xs tracking-widest space-y-2 shadow-2xl">
+        <p className="text-sky-300 font-bold border-b border-white/15 pb-2 mb-2">&gt; TACTICAL LAYER FILTERS</p>
         <label className="flex items-center gap-2 cursor-pointer hover:text-white transition">
           <input type="checkbox" id="toggle-radar" defaultChecked className="accent-[var(--radar-red)]" /> RADAR SWEEP
         </label>
@@ -72,8 +74,8 @@ export default function ParadisMapPage() {
       </div>
 
       {/* Sector Grid Coordinates & Instructions */}
-      <div className="ui-layer absolute bottom-8 left-8 text-xs tracking-widest opacity-60 bg-black bg-opacity-70 p-3 border border-gray-800">
-        <p className="mb-1 text-[var(--radar-red)] font-bold">&gt; SECTOR: 04-ALPHA // GRID ACTIVE</p>
+      <div className="ui-layer tactical-glass absolute bottom-8 left-8 text-[11px] tracking-widest text-slate-300/85 p-3">
+        <p className="mb-1 text-amber-300 font-bold">&gt; SECTOR: PARADIS-01 // RELIEF ACTIVE</p>
         <p>&gt; LEFT CLICK + DRAG to Rotate Camera</p>
         <p>&gt; SCROLL WHEEL to Zoom</p>
         <p>&gt; CLICK GLOWING NODES for Tactical Intel</p>
