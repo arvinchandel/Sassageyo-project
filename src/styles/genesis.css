@@ -1,0 +1,42 @@
+.page-genesis { margin: 0; padding: 0; overflow: hidden; background-color: #000; font-family: 'Inter', sans-serif; user-select: none; min-height: 100vh; width: 100%; }
+.page-genesis #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
+
+.page-genesis #vignette { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; box-shadow: inset 0 0 250px rgba(0,0,0,0.95); pointer-events: none; z-index: 2; transition: box-shadow 3s ease; }
+
+.page-genesis .cinematic-bar { position: absolute; left: 0; width: 100vw; height: 50vh; background: #000; z-index: 90; transition: height 4s cubic-bezier(0.2, 0.8, 0.2, 1); pointer-events: none; }
+.page-genesis #bar-top { top: 0; }
+.page-genesis #bar-bottom { bottom: 0; }
+.page-genesis .cinematic-bar.open { height: 8vh; }
+.page-genesis .cinematic-bar.closed { height: 50vh; }
+
+.page-genesis #flash-overlay { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; background: #fff; z-index: 95; opacity: 0; pointer-events: none; transition: opacity 1.5s ease; }
+
+.page-genesis #reticle { position: absolute; width: 40px; height: 40px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 50%; transform: translate(-50%, -50%) scale(0); pointer-events: none; z-index: 10; transition: transform 0.3s ease, border-color 0.3s ease; }
+.page-genesis #reticle.active { transform: translate(-50%, -50%) scale(1); border-color: #ffffff; animation: spin 4s linear infinite; }
+.page-genesis #reticle.override { border-color: #ff0000; box-shadow: 0 0 15px rgba(255,0,0,0.8); }
+.page-genesis #reticle::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; background: #fff; border-radius: 50%; transform: translate(-50%, -50%); }
+@keyframes spin { 100% { transform: translate(-50%, -50%) scale(1) rotate(360deg); } }
+
+.page-genesis #intro-screen { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; background: transparent; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; transition: opacity 2s ease; pointer-events: none; }
+.page-genesis .intro-text { font-family: 'Playfair Display', serif; color: #d4dbed; font-size: 1.5rem; max-w: 600px; line-height: 2; opacity: 0; transform: translateY(20px); text-shadow: 0 0 10px rgba(0,0,0,0.8); }
+.page-genesis .btn-enter { margin-top: 40px; padding: 12px 30px; border: 1px solid #d4dbed; color: #d4dbed; background: rgba(0,0,0,0.4); font-family: 'Inter', sans-serif; letter-spacing: 3px; font-size: 0.8rem; cursor: pointer; opacity: 0; pointer-events: auto; transition: all 0.5s ease; animation: pulse 3s infinite alternate; }
+.page-genesis .btn-enter:hover { background: #d4dbed; color: black; box-shadow: 0 0 25px rgba(212, 219, 237, 0.8); animation: none; }
+@keyframes pulse { 0% { box-shadow: 0 0 5px rgba(212, 219, 237, 0.2); } 100% { box-shadow: 0 0 20px rgba(212, 219, 237, 0.6); } }
+
+.page-genesis #btn-home { position: absolute; top: 30px; right: 30px; z-index: 1000; font-family: 'Inter', sans-serif; font-size: 0.75rem; font-weight: 800; letter-spacing: 3px; color: rgba(255,255,255,0.9); text-transform: uppercase; cursor: pointer; transition: all 0.3s ease; opacity: 0; pointer-events: none; border: 1px solid rgba(255,255,255,0.4); padding: 12px 24px; background: rgba(0,0,0,0.6); backdrop-filter: blur(10px); box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+.page-genesis #btn-home:hover { color: #ff0000; background: rgba(0,0,0,0.9); border-color: #ff0000; box-shadow: 0 0 20px rgba(255,0,0,0.5); }
+
+.page-genesis #nav-panel { position: absolute; bottom: 30px; left: 30px; z-index: 20; color: rgba(255,255,255,0.6); font-size: 0.75rem; letter-spacing: 2px; text-transform: uppercase; pointer-events: none; opacity: 0; transition: opacity 1s ease; border-left: 2px solid rgba(255,255,255,0.3); padding-left: 15px; }
+
+.page-genesis #memory-ui { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; display: flex; align-items: center; justify-content: center; z-index: 40; opacity: 0; transition: opacity 1s ease; background: radial-gradient(circle at center, transparent 0%, rgba(0,0,0,0.85) 100%); }
+.page-genesis .memory-card { pointer-events: auto; background: rgba(5, 10, 15, 0.75); border: 1px solid rgba(136, 187, 255, 0.2); backdrop-filter: blur(20px); padding: 4rem; max-width: 600px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.8); transform: translateY(30px); transition: transform 1s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.page-genesis .memory-card.active { transform: translateY(0); }
+
+.page-genesis .orb-title { font-family: 'Playfair Display', serif; font-size: 3rem; font-weight: 700; letter-spacing: 2px; color: #ffffff; margin-bottom: 1rem; text-shadow: 0 0 20px rgba(255,255,255,0.3); transition: color 2s ease; }
+.page-genesis .orb-subtitle { font-family: 'Inter', sans-serif; font-size: 0.75rem; letter-spacing: 4px; color: #88bbff; text-transform: uppercase; margin-bottom: 2rem; transition: color 2s ease; }
+.page-genesis .orb-desc { font-family: 'Inter', sans-serif; font-size: 0.95rem; line-height: 1.8; color: #d4dbed; margin-bottom: 2.5rem; transition: color 2s ease; }
+
+.page-genesis #ymir-tooltip { position: absolute; background: rgba(5, 10, 20, 0.85); border: 1px solid #88bbff; color: #d4dbed; padding: 10px 15px; font-family: 'Playfair Display', serif; font-size: 0.9rem; pointer-events: none; opacity: 0; transition: opacity 0.3s ease; z-index: 50; box-shadow: 0 0 15px rgba(136, 187, 255, 0.2); backdrop-filter: blur(5px); }
+
+.page-genesis #labels-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 5; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity 2s ease; }
+.page-genesis .orb-label { position: absolute; top: 0; left: 0; transform: translate(-50%, -50%); font-family: 'Inter', sans-serif; font-size: 0.65rem; font-weight: 600; letter-spacing: 3px; color: #ffffff; pointer-events: none; text-shadow: 0 0 10px rgba(136, 187, 255, 0.8); text-transform: uppercase; white-space: nowrap; transition: color 2s ease, text-shadow 2s ease; }

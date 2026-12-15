@@ -1,0 +1,119 @@
+import { useEffect, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { usePageTitle } from '../hooks/usePageTitle';
+import { initParadisMapScene } from '../scripts/paradisMapScene';
+import '../styles/paradis-map.css';
+
+export default function ParadisMapPage() {
+  usePageTitle('Tactical Map | Paradis Island Command');
+  const rootRef = useRef(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!rootRef.current) return undefined;
+    return initParadisMapScene(rootRef.current, navigate);
+  }, [navigate]);
+
+  return (
+    <div ref={rootRef} className="page-paradis-map">
+      <div id="map-container"></div>
+      <div id="labels-container"></div>
+      <div id="crt-overlay" className="crt-overlay"></div>
+      <div id="target-reticle"></div>
+
+      <div className="ui-layer top-bar w-full">
+        <div>
+          <h1
+            id="main-title"
+            className="text-3xl font-bold tracking-[0.2em] text-[var(--radar-red)] transition-colors duration-500"
+            style={{ fontFamily: "'Oswald', sans-serif", textShadow: '0 0 10px rgba(255,26,26,0.5)' }}
+          >
+            COMMAND TACTICAL BOARD
+          </h1>
+          <p className="text-xs tracking-[0.3em] opacity-70 mt-1">SATELLITE/HOLOGRAM FEED // PARADIS TOPOGRAPHY</p>
+        </div>
+        <div className="flex gap-4">
+          <button id="defcon-btn" className="interactive btn-defcon">
+            [ DEFCON 1 // NORMAL ]
+          </button>
+          <Link to="/" className="interactive btn-return">
+            ← ABORT &amp; RETURN
+          </Link>
+        </div>
+      </div>
+
+      {/* Toggle & Threat Filter Controls */}
+      <div className="ui-layer absolute bottom-32 left-8 bg-black bg-opacity-80 p-4 border border-[var(--hud-cyan)] interactive text-xs tracking-widest space-y-2 shadow-2xl">
+        <p className="text-[var(--hud-cyan)] font-bold border-b border-[var(--hud-cyan)] pb-2 mb-2">&gt; TACTICAL LAYER FILTERS</p>
+        <label className="flex items-center gap-2 cursor-pointer hover:text-white transition">
+          <input type="checkbox" id="toggle-radar" defaultChecked className="accent-[var(--radar-red)]" /> RADAR SWEEP
+        </label>
+        <label className="flex items-center gap-2 cursor-pointer hover:text-white transition">
+          <input type="checkbox" id="toggle-titans" defaultChecked className="accent-[var(--radar-red)]" /> TITAN SWARM DETECTORS
+        </label>
+        <label className="flex items-center gap-2 cursor-pointer hover:text-white transition">
+          <input type="checkbox" id="toggle-weather" defaultChecked className="accent-[var(--radar-red)]" /> ATMOSPHERIC EMBERS
+        </label>
+        <label className="flex items-center gap-2 cursor-pointer hover:text-white transition">
+          <input type="checkbox" id="toggle-artillery" defaultChecked className="accent-[var(--radar-red)]" /> ARTILLERY BATTERIES
+        </label>
+        <label className="flex items-center gap-2 cursor-pointer hover:text-white transition">
+          <input type="checkbox" id="toggle-cities" defaultChecked className="accent-[var(--radar-red)]" /> URBAN DISTRICTS
+        </label>
+        <label className="flex items-center gap-2 cursor-pointer hover:text-white transition">
+          <input type="checkbox" id="toggle-mountains" defaultChecked className="accent-[var(--radar-red)]" /> TOPOGRAPHY RELIEF
+        </label>
+        <label className="flex items-center gap-2 cursor-pointer hover:text-white transition">
+          <input type="checkbox" id="toggle-odm" defaultChecked className="accent-[var(--radar-red)]" /> SCOUT ODM TRAILS
+        </label>
+      </div>
+
+      {/* Sector Grid Coordinates & Instructions */}
+      <div className="ui-layer absolute bottom-8 left-8 text-xs tracking-widest opacity-60 bg-black bg-opacity-70 p-3 border border-gray-800">
+        <p className="mb-1 text-[var(--radar-red)] font-bold">&gt; SECTOR: 04-ALPHA // GRID ACTIVE</p>
+        <p>&gt; LEFT CLICK + DRAG to Rotate Camera</p>
+        <p>&gt; SCROLL WHEEL to Zoom</p>
+        <p>&gt; CLICK GLOWING NODES for Tactical Intel</p>
+      </div>
+
+      <div id="data-panel" className="ui-layer interactive tech-border">
+        <button id="close-panel" className="absolute top-2 right-4 text-2xl text-gray-500 hover:text-white transition cursor-pointer">
+          ×
+        </button>
+        <p className="text-[10px] text-gray-400 tracking-[0.4em] border-b border-gray-800 pb-2 mb-4">TARGET ACQUIRED</p>
+        <h2 id="hud-title" className="text-4xl text-white font-bold tracking-wider mb-2" style={{ fontFamily: "'Oswald', sans-serif" }}>
+          ---
+        </h2>
+        <div className="flex gap-4 mb-6">
+          <span id="hud-status" className="bg-[var(--radar-red)] text-black px-2 py-1 text-xs font-bold tracking-widest uppercase">
+            STATUS: ---
+          </span>
+          <span id="hud-wall" className="border border-[var(--hud-cyan)] text-[var(--hud-cyan)] px-2 py-1 text-xs font-bold tracking-widest uppercase">
+            LOCATION: ---
+          </span>
+        </div>
+        <div className="bg-black bg-opacity-50 border border-gray-800 p-4 mb-4 h-[250px] overflow-y-auto relative">
+          <div className="absolute top-0 right-0 w-2 h-2 border-r border-t border-[var(--radar-red)] m-1"></div>
+          <div className="absolute bottom-0 left-0 w-2 h-2 border-l border-b border-[var(--radar-red)] m-1"></div>
+          <p className="text-xs text-[var(--radar-red)] mb-2 font-bold tracking-widest">&gt;&gt; HISTORICAL LOG // DECRYPTING...</p>
+          <p id="hud-desc" className="text-sm leading-relaxed text-gray-300"></p>
+          <span id="hud-cursor" className="cursor"></span>
+        </div>
+        <div className="flex justify-between items-end border-t border-gray-800 pt-4">
+          <div>
+            <p className="text-[10px] text-gray-500 tracking-widest">CASUALTY ESTIMATE</p>
+            <p id="hud-cas" className="text-xl text-white font-bold tracking-wider">
+              ---
+            </p>
+          </div>
+          <button
+            id="focus-btn"
+            className="border border-[var(--radar-red)] text-[var(--radar-red)] px-4 py-2 text-xs tracking-widest hover:bg-[var(--radar-red)] hover:text-black transition"
+          >
+            [ CENTER CAMERA ]
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

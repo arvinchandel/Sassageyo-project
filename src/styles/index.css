@@ -1,0 +1,54 @@
+.page-index {
+    --manga-black: #111111;
+    --manga-white: #ffffff;
+    --manga-grey: #888888;
+    --titan-blood: #8B0000;
+}
+
+.page-index {
+    font-family: 'Inter', sans-serif;
+    background-color: var(--manga-white);
+    color: var(--manga-black);
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden; min-height: 100vh; width: 100%; }
+
+/* Typography */
+.page-index h1, .page-index h2, .page-index h3, .page-index .gothic-title {
+    font-family: 'Pirata One', cursive;
+    letter-spacing: 2px;
+}
+
+.page-index .impact-text {
+    font-family: 'Oswald', sans-serif;
+}
+
+.page-index .manga-panel {
+    background: #ffffff;
+    border: 3px solid var(--manga-black);
+    border-radius: 0; 
+    box-shadow: 8px 8px 0px var(--manga-black);
+    transition: all 0.2s ease-in-out;
+}
+
+.page-index .manga-panel:hover {
+    transform: translate(-4px, -4px);
+    box-shadow: 12px 12px 0px var(--titan-blood);
+    border-color: var(--titan-blood);
+}
+
+/* Custom Button Styling */
+.page-index .btn-manga {
+    background-color: var(--manga-black);
+    color: var(--manga-white);
+    border: 2px solid var(--manga-black);
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+}
+
+.page-index .btn-manga:hover {
+    background-color: var(--titan-blood);
+    color: #ffffff;
+    border-color: var(--titan-blood);
+    box-shadow: 4px 4px 0px var(--manga-black);
+}

@@ -1,0 +1,22 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+.page-genesis,
+.page-maps,
+.page-marley-map,
+.page-paradis-map,
+.page-odm-training {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}

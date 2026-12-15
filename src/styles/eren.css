@@ -1,0 +1,77 @@
+.page-eren { font-family: 'Inter', sans-serif; background-color: #f4f4f4; color: #111; overflow-x: hidden; min-height: 100vh; width: 100%; }
+.page-eren .gothic-title { font-family: 'Pirata One', cursive; letter-spacing: 2px; }
+.page-eren .impact-text { font-family: 'Oswald', sans-serif; }
+.page-eren .manga-panel { border: 3px solid #111; background: #fff; box-shadow: 8px 8px 0px #111; }
+.page-eren .blood-line { border-left: 5px solid #8B0000; }
+.page-eren .intel-box { background: #e5e7eb; border-top: 4px solid #111; }
+
+/* 1. Titan Shift Effect */
+.page-eren .titan-container { position: relative; overflow: hidden; }
+.page-eren .titan-img { transition: opacity 0.5s ease-in-out; }
+.page-eren .titan-shift { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity 0.5s ease-in-out; }
+.page-eren .titan-container:hover .titan-img { opacity: 0; }
+.page-eren .titan-container:hover .titan-shift { opacity: 1; }
+
+/* 2. Redacted Text Hover */
+.page-eren .redacted {
+    background-color: #111;
+    color: #111;
+    padding: 0 6px;
+    transition: all 0.3s ease;
+    cursor: crosshair;
+    border-radius: 2px;
+}
+.page-eren .redacted:hover {
+    background-color: #8B0000;
+    color: #fff;
+    text-shadow: 0 0 5px rgba(255,255,255,0.5);
+}
+
+/* 3. Animated Stat Bars */
+.page-eren .stat-bar-bg { background-color: #ccc; height: 10px; width: 100%; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+.page-eren .stat-fill { background-color: #8B0000; height: 100%; width: 0; transition: width 1.5s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* 4. Cinematic Scroll Animations */
+.page-eren .fade-in-up {
+    opacity: 0;
+    transform: translateY(40px);
+    transition: opacity 0.8s ease-out, transform 0.8s ease-out;
+}
+.page-eren .fade-in-up.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* 5. The Paths Particle Background */
+.page-eren .paths-section { position: relative; background-color: #050505; overflow: hidden; }
+.page-eren .paths-particles {
+    position: absolute; top: 0; left: 0; width: 100%; height: 200%;
+    background-image: radial-gradient(circle at center, rgba(212, 175, 55, 0.4) 1px, transparent 1px);
+    background-size: 60px 60px;
+    animation: drift 20s linear infinite;
+    pointer-events: none;
+}
+@keyframes drift { 0% { transform: translateY(0); } 100% { transform: translateY(-50%); } }
+
+/* Basement Key / Padlock */
+.page-eren .key-float {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    z-index: 50;
+    opacity: 0.6;
+    transition: all 0.3s ease;
+    filter: drop-shadow(2px 4px 6px rgba(0,0,0,0.5));
+}
+.page-eren .key-float:hover { 
+    opacity: 1; 
+    transform: scale(1.1) translateY(-5px); 
+    filter: drop-shadow(0 0 10px rgba(212, 175, 55, 0.6));
+}
+
+.page-eren .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+.page-eren .custom-scrollbar::-webkit-scrollbar-track { background: rgba(0,0,0,0.5); }
+.page-eren .custom-scrollbar::-webkit-scrollbar-thumb { background: #D4AF37; border-radius: 3px; }
+
+.page-eren .msg-user { color: #fff; background: rgba(255,255,255,0.1); padding: 10px 14px; border-radius: 8px; border-left: 3px solid #ccc; width: fit-content; max-width: 85%; margin-left: auto; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+.page-eren .msg-eren { color: #e5e7eb; background: rgba(139, 0, 0, 0.25); padding: 10px 14px; border-radius: 8px; border-left: 3px solid #8B0000; width: fit-content; max-width: 85%; font-family: 'Oswald', sans-serif; letter-spacing: 0.5px; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
