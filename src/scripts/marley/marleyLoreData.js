@@ -537,11 +537,11 @@ export function sampleMarleyMainlandHeight(x, z) {
 }
 
 // ============================================================================
-// STEP 2: LIBERIO COASTAL CITY DIORAMA DATA & TERRAIN EVALUATORS (MARLEY-02)
+// STEP 2: LIBERIO COASTAL CITY DIORAMA — SPRAWLING METROPOLIS MASTERPLAN (420x294)
 // ============================================================================
-export const LIBERIO_SLAB_W = 240;
-export const LIBERIO_SLAB_D = 168;
-export const LIBERIO_SLAB_HEIGHT = 12;
+export const LIBERIO_SLAB_W = 420;
+export const LIBERIO_SLAB_D = 294;
+export const LIBERIO_SLAB_HEIGHT = 14;
 
 export const LIBERIO_LAYER_FILTERS = [
   ['radar', 'RADAR SWEEP'],
@@ -562,25 +562,67 @@ export const LIBERIO_LANDMARKS = [
     status: 'LOCKED DOWN // CURFEW ACTIVE',
     readiness: 'ELDIAN POPULATION WARD',
     color: 0x38bdf8,
-    x: -56,
-    z: -22,
-    labelOffset: [-12, 16, -6],
-    size: 3.4,
-    desc: 'Walled residential ghetto enclosing Liberio’s Eldian citizens behind guarded masonry curtain walls. Dense multi-story brick tenements line straight cobblestone blocks around a gravel schoolyard square.',
+    x: -104,
+    z: 14,
+    labelOffset: [-28, 18, 6],
+    size: 3.6,
+    desc: 'Massive walled residential ward housing Liberio’s Eldian citizens behind buttressed masonry curtain walls. Includes dense European brick tenements, the gravel schoolyard square, and the Yeager family clinic.',
+  },
+  {
+    id: 'liberio-hospital',
+    name: 'Liberio Hospital',
+    portalTarget: null,
+    region: 'INTERNMENT ZONE // NORTH GARDEN',
+    status: 'CONTAINED // INFILTRATED',
+    readiness: 'PATIENT WING & BENCH COURTYARD',
+    color: 0x38bdf8,
+    x: -82,
+    z: -74,
+    labelOffset: [-18, 22, -10],
+    size: 3.0,
+    desc: 'H-shaped cream plaster hospital inside the Internment Zone where Eren Yeager posed as injured veteran “Mr. Kruger” and met Falco Grice on the shaded courtyard bench beside the garden lawn.',
   },
   {
     id: 'main-gate',
     name: 'Main Checkpoint Gate',
     portalTarget: null,
-    region: 'NORTHERN WALL ACCESS // ARTERIAL',
+    region: 'EASTERN WALL ACCESS // ARTERIAL',
     status: 'GUARDED // ID VERIFICATION',
     readiness: 'GARRISON CHECKPOINT',
     color: 0x38bdf8,
-    x: -4,
-    z: -48,
-    labelOffset: [10, 15, -6],
-    size: 2.8,
-    desc: 'Twin-towered stone gateway connecting the Internment Zone to Liberio’s civic boulevard. Staffed by Marleyan Public Security rifle squads inspecting armband permits and tram freight.',
+    x: -32,
+    z: -44,
+    labelOffset: [-10, 20, -12],
+    size: 3.0,
+    desc: 'Twin-towered stone gateway connecting the Internment Zone directly onto the Grand Civic Boulevard and Festival Avenue. Staffed by Marleyan Public Security riflemen.',
+  },
+  {
+    id: 'transformation-basement',
+    name: 'Transformation Basement',
+    portalTarget: null,
+    region: 'REAR TENEMENT // TYBUR STAGE',
+    status: 'CRITICAL // BREACH ORIGIN',
+    readiness: 'ATTACK VS. WAR HAMMER SITE',
+    color: 0xffaa00,
+    x: 4,
+    z: -16,
+    labelOffset: [-22, 26, 6],
+    size: 3.4,
+    desc: 'Four-story tenement directly behind Willy Tybur’s festival stage where Eren met Reiner Braun beneath the cellar rafters before transforming into the Attack Titan to destroy the War Hammer Titan.',
+  },
+  {
+    id: 'tybur-plaza',
+    name: 'Tybur Plaza',
+    portalTarget: null,
+    region: 'CENTRAL CIVIC FORUM',
+    status: 'FESTIVAL ASSEMBLY // LIVE',
+    readiness: 'DECLARATION OF WAR STAGE',
+    color: 0x00ffff,
+    x: 30,
+    z: -16,
+    labelOffset: [20, 18, -6],
+    size: 3.6,
+    desc: 'Monumental travertine amphitheater colosseum with elevated wooden theatrical stage, foreign ambassador seating, park fountain, and tree-lined promenade where Willy Tybur declared war on Paradis.',
   },
   {
     id: 'marleyan-hq',
@@ -590,50 +632,46 @@ export const LIBERIO_LANDMARKS = [
     status: 'HIGH COMMAND // ALERT',
     readiness: 'COMMAND & COASTAL GUNS',
     color: 0xffaa00,
-    x: 48,
-    z: -32,
-    labelOffset: [12, 17, -6],
-    size: 3.2,
-    desc: 'Symmetrical neoclassical limestone military headquarters overseeing Liberio’s garrison, coastal battery emplacements, and Warrior Unit brass briefings behind a fortified perimeter wall.',
+    x: 64,
+    z: -90,
+    labelOffset: [16, 22, -8],
+    size: 3.4,
+    desc: 'Symmetrical neoclassical limestone military headquarters behind a fortified courtyard wall overseeing Liberio’s garrison, coastal batteries, and Warrior Unit briefings.',
   },
   {
-    id: 'tybur-plaza',
-    name: 'Tybur Plaza',
+    id: 'liberion-cathedral',
+    name: 'Liberio Cathedral',
     portalTarget: null,
-    region: 'CENTRAL CIVIC FORUM',
-    status: 'FESTIVAL ASSEMBLY // LIVE',
-    readiness: 'DIPLOMATIC STAGE',
-    color: 0x00ffff,
-    x: 16,
-    z: 2,
-    labelOffset: [14, 14, -4],
-    size: 3.5,
-    desc: 'Monumental circular travertine amphitheater and landscaped park plaza bordering the civic boulevard. Venue for Willy Tybur’s international theatrical address to foreign ambassadors.',
+    region: 'SOUTH CIVIC SQUARE',
+    status: 'HISTORIC LANDMARK',
+    readiness: 'OBSERVATION BELL SPIRE',
+    color: 0x38bdf8,
+    x: 42,
+    z: 62,
+    labelOffset: [18, 22, 8],
+    size: 3.0,
+    desc: 'Neo-Gothic stone bell tower and cathedral overlooking the grand southern civic boulevard, courtyard apartment blocks, and harbor railhead.',
   },
   {
     id: 'naval-port',
     name: 'Liberio Naval Port',
     portalTarget: null,
-    region: 'SOUTHEAST HARBOR ANCHORAGE',
+    region: 'EASTERN HARBOR ANCHORAGE',
     status: 'HOME FLEET DOCKED',
     readiness: 'IRONCLAD SQUADRON',
     color: 0x38bdf8,
-    x: 64,
-    z: 42,
-    labelOffset: [16, 12, 4],
-    size: 3.3,
-    desc: 'Deepwater naval port equipped with granite quayside walls, four projecting masonry piers, recessed drydock slips, red-brick dockyard warehouses, gantry cranes, and dreadnought warships.',
+    x: 118,
+    z: 46,
+    labelOffset: [22, 16, 6],
+    size: 3.5,
+    desc: 'Deepwater naval port with five cut-stone piers, brick dockyard warehouses, gantry cranes, inland freight railhead, tugboats, and ironclad dreadnought warships.',
   },
 ];
 
-// Diagonal coastal quayside line separating Liberio city from the harbor bay
+// Wide diagonal coastline keeping all city districts, roads, and freight rails comfortably inland (>16u dry land!)
 export function evalLiberioCoastX(z) {
-  const s = smoothstepJS(-58, 84, z);
-  let xCoast = 80 - s * 86 + Math.sin(z * 0.055) * 3.5;
-  // Recessed square dock basins cut along central/south quay
-  if (z > 10 && z < 24) xCoast -= 4.5;
-  if (z > 36 && z < 50) xCoast -= 4.2;
-  return xCoast;
+  const s = smoothstepJS(-147, 147, z);
+  return 164 - s * 86 + Math.sin(z * 0.025) * 3.0;
 }
 
 export function sampleLiberioHeight(x, z) {
@@ -641,45 +679,269 @@ export function sampleLiberioHeight(x, z) {
   const landDist = coastX - x;
 
   if (landDist <= 0) {
-    // Stepped sandy shallow seabed sloping smoothly into deep Prussian harbor
-    const deep = smoothstepJS(0, -48, landDist);
-    return -0.55 - deep * 3.65;
+    const deep = smoothstepJS(0, -64, landDist);
+    return -0.55 - deep * 4.25;
   }
 
-  // Harbor quayside curb drop to stone apron (y = 2.0)
-  const quayRamp = smoothstepJS(0, 2.2, landDist);
-  const gentleRoll = (fbm2D(x * 0.03 + 3.1, z * 0.03 - 1.4, 3) - 0.5) * 0.45;
-  // Grassy park knoll rising gently along far left/NW diorama edge
-  const westKnoll = smoothstepJS(-88, -118, x) * 1.4 + smoothstepJS(-60, -82, z) * 0.9;
-  // Slight central street crown & recessed park amphitheater pit
-  let h = 2.05 * quayRamp + Math.max(0, gentleRoll) + westKnoll * 0.65;
+  const quayRamp = smoothstepJS(0, 2.5, landDist);
+  const gentleRoll = (fbm2D(x * 0.020 + 3.1, z * 0.020 - 1.4, 3) - 0.5) * 0.35;
+  const westMeadow = smoothstepJS(-176, -206, x) * 2.8 + smoothstepJS(-108, -142, z) * 1.4;
+  let h = 2.15 * quayRamp + Math.max(0, gentleRoll) * 0.6 + westMeadow;
 
-  const dPlaza = Math.hypot(x - 16, z - 2);
-  if (dPlaza < 14) {
-    const pit = 1.0 - smoothstepJS(6, 12.5, dPlaza);
-    h -= pit * 0.55;
+  if (x > -176 && x < coastX - 10 && z > -130 && z < 130) {
+    h = 2.2;
   }
-
   return Math.max(-0.4, h);
 }
 
-// Streetcar tram loop running between Internment Perimeter, Civic Avenue, and Naval Quayside
+// Grand Civic Boulevard double-lane streetcar tramway (x = -14 & x = -10, safely east of Internment Wall at -32!)
 export const LIBERIO_TRAM_PATH = [
-  [-6, -54],
-  [-4, -22],
-  [-2, 16],
-  [-4, 52],
-  [-38, 56],
-  [-42, 26],
-  [-14, 18],
-  [-10, -18],
+  [-12, -124],
+  [-12, -62],
+  [-12, -16],
+  [-12, 34],
+  [-12, 82],
+  [-12, 122],
 ];
 
-// Large offshore battleship patrol arc in the Liberio harbor channel
-export const LIBERIO_SHIP_PATH = [
-  [104, -54],
-  [92, -6],
-  [78, 38],
-  [66, 68],
-  [36, 78],
+// Harbor Quayside Freight Railway (100% strictly inland, >15u west of water, clear of HQ, Plaza & warehouses!)
+export const LIBERIO_FREIGHT_PATH = [
+  [120, -132],
+  [114, -88],
+  [104, -44],
+  [92, 0],
+  [78, 44],
+  [66, 88],
+  [54, 130],
 ];
+
+// Offshore flagship patrol arc strictly east of all piers
+export const LIBERIO_SHIP_PATH = [
+  [184, -92],
+  [180, -24],
+  [172, 44],
+  [158, 108],
+  [128, 134],
+];
+
+// ============================================================================
+// STEP 3: FORT SLAVA COASTAL FORTRESS DIORAMA DATA & EVALUATORS (MID-EAST-01)
+// ============================================================================
+export const SLAVA_SLAB_W = 240;
+export const SLAVA_SLAB_D = 168;
+export const SLAVA_SLAB_HEIGHT = 12;
+
+export const SLAVA_LAYER_FILTERS = [
+  ['radar', 'RADAR SWEEP'],
+  ['trenches', 'TRENCH NETWORKS'],
+  ['artillery', 'ANTI-TITAN ARTILLERY'],
+  ['naval', 'NAVAL FLEET'],
+  ['rails', 'RAILGUN TRACKS'],
+  ['relief', 'TOPOGRAPHY RELIEF'],
+  ['airdrop', 'AIRDROP ZONES'],
+];
+
+export const SLAVA_LANDMARKS = [
+  {
+    id: 'citadel-bastion',
+    name: 'Citadel Bastion',
+    portalTarget: null,
+    region: 'SECTOR MID-EAST-01 // SUMMIT RIDGE',
+    status: 'FORTIFIED // SIEGE ALERT',
+    readiness: 'GARRISON & WATCHTOWERS',
+    color: 0xffaa00,
+    x: -6,
+    z: -28,
+    labelOffset: [18, 16, -6],
+    size: 3.6,
+    desc: 'Multi-level masonry and concrete hilltop fortress crowning Fort Slava. Houses central command barracks, crenellated corner bastions, inner courtyard, and flanking heavy coastal gun emplacements.',
+  },
+  {
+    id: 'trench-perimeter',
+    name: 'Trench Perimeter',
+    portalTarget: null,
+    region: 'WESTERN MID-SLOPE DEFENSE LINE',
+    status: 'CONTESTED // UNDER FIRE',
+    readiness: 'PILLBOXES & SANDBAGS',
+    color: 0x38bdf8,
+    x: -62,
+    z: 2,
+    labelOffset: [-18, 16, -4],
+    size: 3.0,
+    desc: 'Layered zigzag infantry trenches excavated across the western cliff flank. Reinforced with timber duckboards, ochre sandbag parapets, concrete machine-gun pillboxes, and barbed wire.',
+  },
+  {
+    id: 'anti-titan-railgun',
+    name: 'Anti-Titan Railgun',
+    portalTarget: null,
+    region: 'COASTAL VIADUCT SPUR',
+    status: 'ARMED // TRACKING TARGETS',
+    readiness: '100MM ARMORED TURRET',
+    color: 0xffaa00,
+    x: 24,
+    z: 8,
+    labelOffset: [22, 16, -6],
+    size: 3.3,
+    desc: 'Heavy revolving armor-piercing cannon mounted on an armored railway carriage spanning Fort Slava’s curved stone-arch cliff viaduct. Engineered by the Mid-East Alliance to pierce Armored Titan plating.',
+  },
+  {
+    id: 'naval-harbor',
+    name: 'Naval Harbor',
+    portalTarget: null,
+    region: 'EASTERN COASTAL BAY',
+    status: 'ACTIVE // FLEET ANCHORED',
+    readiness: 'DESTROYER SQUADRON',
+    color: 0x38bdf8,
+    x: 72,
+    z: 40,
+    labelOffset: [20, 12, 6],
+    size: 3.2,
+    desc: 'Sheltered coastal supply port sitting beneath the eastern cliff face. Features stone quay piers, brick dockside warehouses, lattice cranes, moored patrol boats, and allied warships in bay waters.',
+  },
+  {
+    id: 'shell-crater-zone',
+    name: 'Shell Crater Zone',
+    portalTarget: null,
+    region: 'SOUTHWESTERN APPROACH FIELD',
+    status: 'DEVASTATED // NO-MAN’S LAND',
+    readiness: 'ARTILLERY KILL ZONE',
+    color: 0x38bdf8,
+    x: -44,
+    z: 46,
+    labelOffset: [-18, 12, 6],
+    size: 2.8,
+    desc: 'Scorched sandy coastal slopes scarred by heavy siege bombardment leading from the trench perimeter down to the harbor beachhead.',
+  },
+];
+
+// Deterministic zigzag trench networks carved across the western/mid slopes
+export const SLAVA_TRENCH_LINES = [
+  [
+    [-86, -16],
+    [-70, -8],
+    [-64, 4],
+    [-46, 10],
+    [-34, -2],
+  ],
+  [
+    [-78, 16],
+    [-62, 22],
+    [-54, 34],
+    [-38, 38],
+    [-26, 26],
+  ],
+  [
+    [-52, -26],
+    [-38, -16],
+    [-28, -22],
+  ],
+];
+
+// Deterministic artillery blast craters scarring the lower coastal front ridge
+export const SLAVA_CRATERS = [
+  [-62, 46, 6.2, 2.2],
+  [-48, 52, 7.0, 2.6],
+  [-36, 48, 5.4, 2.1],
+  [-24, 54, 6.8, 2.4],
+  [-58, 36, 4.8, 1.8],
+  [-42, 64, 5.6, 2.0],
+  [-74, 36, 5.0, 1.8],
+  [-30, 62, 4.4, 1.6],
+  [-18, 42, 4.8, 1.9],
+  [-82, 26, 4.6, 1.7],
+  [-68, 58, 4.5, 1.6],
+  [-92, 44, 5.8, 2.1],
+  [-12, 58, 4.0, 1.5],
+  [-50, 42, 3.8, 1.4],
+];
+
+// Curved cliffside railway viaduct carrying the armored locomotive & anti-Titan railgun
+export const SLAVA_VIADUCT_PATH = [
+  [-92, 16],
+  [-52, 14],
+  [-18, 18],
+  [12, 14],
+  [34, 2],
+  [50, -18],
+  [54, -46],
+];
+
+// Offshore naval patrol arc across the eastern bay
+export const SLAVA_SHIP_PATH = [
+  [104, -56],
+  [98, -12],
+  [94, 28],
+  [84, 64],
+  [46, 76],
+];
+
+// Diagonal coastline separating the rugged cliff/beach from the eastern harbor bay
+export function evalSlavaCoastX(z) {
+  const s = smoothstepJS(-58, 84, z);
+  let cx = 74 - s * 78 + Math.sin(z * 0.05 + 0.6) * 4.2;
+  if (z > 4 && z < 44) cx += 6.5 * Math.sin(((z - 4) / 40) * Math.PI);
+  return cx;
+}
+
+export function sampleSlavaHeight(x, z) {
+  const coastX = evalSlavaCoastX(z);
+  const landDist = coastX - x;
+
+  if (landDist <= 0) {
+    const deep = smoothstepJS(0, -48, landDist);
+    return -0.45 - deep * 3.85;
+  }
+
+  // Gentle sandy beach ramp rising into dramatic coastal bluff/plateau
+  const beach = smoothstepJS(0, 14, landDist);
+  const cliff = smoothstepJS(14, 34, landDist);
+  const noise = (fbm2D(x * 0.042 + 2.4, z * 0.042 - 1.7, 4) - 0.5) * 2.2;
+  const fine = (fbm2D(x * 0.14 - 4.1, z * 0.14 + 3.2, 3) - 0.5) * 0.7;
+
+  // Base terrain stepping from flat harbor apron -> rocky bluff -> high coastal ridge
+  let h = 0.75 * beach + 9.2 * cliff + noise * (0.4 + cliff * 0.8) + fine;
+
+  // Elevated summit plateau centered under Citadel Bastion (-6, -28)
+  const dCit = Math.hypot((x + 6) * 0.78, (z + 28) * 1.05);
+  const summit = (1.0 - smoothstepJS(26, 48, dCit)) * 9.8;
+  h += summit;
+
+  // Secondary western ridge behind the trenches
+  const wRidge = Math.exp(-Math.pow((x + 76) / 36, 2) - Math.pow((z + 32) / 32, 2)) * 5.2;
+  h += wRidge * cliff;
+
+  // Smoothly flatten harbor stone apron behind the piers
+  if (landDist < 22 && z > -10 && z < 60) {
+    const apronW = (1.0 - smoothstepJS(12, 22, landDist)) * smoothstepJS(-10, 2, z) * (1.0 - smoothstepJS(48, 60, z));
+    h = h * (1 - apronW * 0.85) + 1.45 * (apronW * 0.85);
+  }
+
+  // Smoothly flatten Citadel summit courtyard plateau
+  if (dCit < 26) {
+    const padW = 1.0 - smoothstepJS(16, 26, dCit);
+    h = h * (1 - padW * 0.88) + 19.2 * (padW * 0.88);
+  }
+
+  // Carve zigzag infantry trenches cleanly into the mid-slope
+  for (let l = 0; l < SLAVA_TRENCH_LINES.length; l++) {
+    const td = distToPoly(x, z, SLAVA_TRENCH_LINES[l]);
+    if (td < 4.5) {
+      const cut = 1.0 - smoothstepJS(1.3, 3.2, td);
+      const lip = smoothstepJS(1.5, 2.8, td) * (1.0 - smoothstepJS(2.8, 4.5, td));
+      h = h - cut * 2.15 + lip * 0.65;
+    }
+  }
+
+  // Carve artillery shell craters with raised scorched earth rims
+  for (let i = 0; i < SLAVA_CRATERS.length; i++) {
+    const [cx, cz, cr, cd] = SLAVA_CRATERS[i];
+    const d = Math.hypot(x - cx, z - cz);
+    if (d < cr * 1.45) {
+      const bowl = 1.0 - smoothstepJS(cr * 0.18, cr * 0.92, d);
+      const rim = Math.exp(-Math.pow((d - cr * 0.98) / (cr * 0.28), 2));
+      h += rim * cd * 0.34 - bowl * cd;
+    }
+  }
+
+  return Math.max(-0.3, h);
+}

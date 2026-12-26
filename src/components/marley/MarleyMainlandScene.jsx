@@ -27,6 +27,14 @@ import {
 } from '../../scripts/marley/marleyLoreData.js';
 import { createMarleyWarTableTextures } from '../../scripts/marley/marleyTextures.js';
 import {
+  createSplatTextureBundle,
+  buildSplatDataTexture,
+  createSplatTerrainMaterial,
+  createProjectedDecal,
+  createAlphaFoliageGeo,
+  createGableRoofGeo,
+} from '../../scripts/marley/terrainSplatMaterial.js';
+import {
   createVoidGridFloor,
   createDioramaSlabSkirt,
   createWaterSlabMesh,
@@ -317,17 +325,13 @@ export default function MarleyMainlandScene({
     // Textures & Terrain Mesh (instant placeholder -> seamless worker upgrade)
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const tableTexs = createMarleyWarTableTextures(preset.textureSize, maxAniso);
-    trackTex(tableTexs.terrainNormalMap);
-    trackTex(tableTexs.terrainRoughnessMap);
-    trackTex(tableTexs.terrainAOMap);
-    trackTex(tableTexs.masonryNormalMap);
-    trackTex(tableTexs.masonryRoughnessMap);
-    trackTex(tableTexs.masonryAOMap);
-    trackTex(tableTexs.brassNormalMap);
-    trackTex(tableTexs.brassRoughnessMap);
-    trackTex(tableTexs.roofNormalMap);
-    trackTex(tableTexs.roofRoughnessMap);
-    trackTex(tableTexs.glowTex);
+    Object.values(tableTexs).forEach(trackTex);
+    const splatBundle = createSplatTextureBundle(Math.min(256, preset.textureSize), maxAniso);
+    Object.values(splatBundle).forEach(trackTex);
+    const initSplatTex = trackTex(
+      new THREE.DataTexture(new Uint8Array([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0]), 2, 2, THREE.RGBAFormat)
+    );
+    initSplatTex.needsUpdate = true;
 
     let activeCols = 80;
     let activeRows = 68;
@@ -351,19 +355,18 @@ export default function MarleyMainlandScene({
       );
     };
 
-    const terrainMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        normalMap: tableTexs.terrainNormalMap,
-        normalScale: new THREE.Vector2(1.1, 1.1),
-        roughnessMap: tableTexs.terrainRoughnessMap,
-        aoMap: tableTexs.terrainAOMap,
-        aoMapIntensity: 0.5,
-        roughness: 0.9,
-        metalness: 0.0,
-        envMapIntensity: 0.34,
-      })
-    );
+    const terrainMat = createSplatTerrainMaterial({
+      splatBundle,
+      splatMapTex: initSplatTex,
+      normalMap: tableTexs.terrainNormalMap,
+      roughnessMap: tableTexs.terrainRoughnessMap,
+      aoMap: tableTexs.terrainAOMap,
+      displacementScale: 0.28,
+      normalScale: 1.45,
+      tileScale: 16.0,
+      splatStrength: 0.80,
+      trackMat,
+    });
     const terrainGroup = new THREE.Group();
     scene.add(terrainGroup);
 
@@ -682,16 +685,15 @@ export default function MarleyMainlandScene({
     odihaMini.add(odihaStore, odihaCrane);
     urbanGroup.add(odihaMini);
 
-    // 6. Instanced Miniature Pitched-Roof Houses clustered across primary cities + secondary coastal outposts
+    // 6. Instanced Miniature European Gabled Houses (facade window atlas + overhanging gable roofs)
     const miniBldgGeo = trackGeo(new THREE.BoxGeometry(0.95, 1.0, 0.95));
     miniBldgGeo.translate(0, 0.5, 0);
-    const miniRoofGeo = trackGeo(new THREE.ConeGeometry(0.78, 0.62, 4));
-    miniRoofGeo.rotateY(Math.PI / 4);
-    miniRoofGeo.translate(0, 0.31, 0);
+    const miniRoofGeo = createGableRoofGeo(trackGeo);
 
     const miniBldgMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
+        map: splatBundle.facadeMap,
         normalMap: tableTexs.masonryNormalMap,
         normalScale: new THREE.Vector2(0.7, 0.7),
         roughnessMap: tableTexs.masonryRoughnessMap,
@@ -757,11 +759,14 @@ export default function MarleyMainlandScene({
     miniRoofInst.count = miniLayouts.length;
     urbanGroup.add(miniBldgInst, miniRoofInst);
 
-    // 7. Subtle Instanced Valley Trees & Woodland Clusters across green plains & Paradis hills
-    const foliageGeo = trackGeo(new THREE.IcosahedronGeometry(0.62, 1));
+    // 7. Alpha-Cutout Instanced Valley Trees & Woodland Clusters across green plains & Paradis hills
+    const foliageGeo = createAlphaFoliageGeo(1.7, trackGeo);
     const foliageMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
+        map: splatBundle.foliageTex,
+        alphaTest: 0.45,
+        side: THREE.DoubleSide,
         roughness: 0.92,
         metalness: 0.0,
       })
@@ -866,7 +871,7 @@ export default function MarleyMainlandScene({
     MARLEY_NAVAL_PATHS.forEach((pts, idx) => {
       const vecs = pts.map(([x, z]) => new THREE.Vector3(x, 0.04, z));
       const curve = new THREE.CatmullRomCurve3(vecs);
-      const ship = buildWarshipGroup({ hullMat, deckMat, brassMat, trackGeo });
+      const ship = buildWarshipGroup({ hullMat, deckMat, brassMat, trackGeo, trackMat });
       const wake = new THREE.Mesh(wakeGeo, wakeMat);
       ship.add(wake);
       ship.scale.setScalar(1.1);
@@ -880,7 +885,7 @@ export default function MarleyMainlandScene({
       { x: -82, z: -28, ry: 1.4, s: 1.05, wake: true },
       { x: 104, z: 22, ry: -2.6, s: 0.82, wake: false },
     ].forEach((sv) => {
-      const vessel = buildWarshipGroup({ hullMat, deckMat, brassMat, trackGeo });
+      const vessel = buildWarshipGroup({ hullMat, deckMat, brassMat, trackGeo, trackMat });
       if (sv.wake) vessel.add(new THREE.Mesh(wakeGeo, wakeMat));
       vessel.position.set(sv.x, 0.04, sv.z);
       vessel.rotation.y = sv.ry;
@@ -999,17 +1004,52 @@ export default function MarleyMainlandScene({
       beaconEntries.push({ lm, pinGroup, glowSprite, leaderLine, basePos, labelPos, el: lbl, lastOpacity: -1 });
     });
 
+    // Projected War Table Decals (Cartographic Compass Rose + Siege Scorch Ring at Fort Slava)
+    const compassDecal = createProjectedDecal({
+      x: -102,
+      z: 84,
+      width: 34,
+      depth: 34,
+      tex: splatBundle.decalCompassTex,
+      sampleHeight: () => -0.05,
+      yOffset: 0.08,
+      opacity: 0.78,
+      segs: 2,
+      trackGeo,
+      trackMat,
+    });
+    scene.add(compassDecal);
+    const slavaScorchDecal = createProjectedDecal({
+      x: 92,
+      z: 4,
+      width: 24,
+      depth: 24,
+      tex: splatBundle.decalScorchTex,
+      sampleHeight: sampleCurrentHeight,
+      yOffset: 0.16,
+      opacity: 0.34,
+      segs: 6,
+      trackGeo,
+      trackMat,
+    });
+    scene.add(slavaScorchDecal);
+
     // --- OFF-MAIN-THREAD TERRAIN WORKER ---
     const worker = new Worker(new URL('../../scripts/marley/marleyTerrainWorker.js', import.meta.url), { type: 'module' });
     let disposed = false;
     worker.onmessage = (ev) => {
       if (disposed) return;
-      const { cols, rows, heightData, normalData, colorData, minH, maxH } = ev.data || {};
+      const { cols, rows, heightData, normalData, colorData, splatData, minH, maxH } = ev.data || {};
       if (!heightData || !colorData || !Number.isFinite(minH) || !Number.isFinite(maxH)) return;
 
       activeCols = cols;
       activeRows = rows;
       activeHeightData = heightData;
+
+      if (splatData && terrainMat.userData.splatUniformRef) {
+        const nextSplatTex = trackTex(buildSplatDataTexture(cols, rows, splatData));
+        terrainMat.userData.splatUniformRef.value = nextSplatTex;
+      }
 
       const nextGeo = buildWorkerGeometry(cols, rows, heightData, normalData, colorData);
       const prevGeo = terrainMesh.geometry;

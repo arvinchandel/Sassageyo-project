@@ -9,7 +9,8 @@ import QualityController from '../components/paradis/QualityController';
 import IntelDossier from '../components/marley/IntelDossier';
 import MarleyMainlandScene from '../components/marley/MarleyMainlandScene';
 import LiberioDioramaScene from '../components/marley/LiberioDioramaScene';
-import { LIBERIO_LAYER_FILTERS } from '../scripts/marley/marleyLoreData.js';
+import FortSlavaDioramaScene from '../components/marley/FortSlavaDioramaScene';
+import { LIBERIO_LAYER_FILTERS, SLAVA_LAYER_FILTERS } from '../scripts/marley/marleyLoreData.js';
 import { usePageTitle } from '../hooks/usePageTitle';
 import '../styles/map-switcher.css';
 import '../styles/marley-map.css';
@@ -74,6 +75,16 @@ export default function MarleyMapPage() {
     naval: true,
     rails: true,
     pins: true,
+  });
+
+  const [slavaFilters, setSlavaFilters] = useState({
+    radar: true,
+    trenches: true,
+    artillery: true,
+    naval: true,
+    rails: true,
+    relief: true,
+    airdrop: true,
   });
 
   const handleSwitchTier = useCallback((nextTier, isAuto = false, forceReset = false) => {
@@ -168,6 +179,10 @@ export default function MarleyMapPage() {
     setLiberioFilters((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const toggleSlavaFilter = (key) => {
+    setSlavaFilters((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const meta = SECTOR_META[activeSector] || SECTOR_META.mainland;
 
   return (
@@ -211,29 +226,18 @@ export default function MarleyMapPage() {
               resetKey={resetKey}
             />
           ) : (
-            <div className="marley-sector-standby">
-              <div className="tactical-glass p-8 max-w-lg text-center border border-sky-400/35">
-                <p className="text-[11px] tracking-[0.35em] text-amber-300 mb-2">
-                  &gt; {meta.sectorLabel}
-                </p>
-                <h2
-                  className="text-3xl font-bold tracking-wider text-white mb-3"
-                  style={{ fontFamily: "'Oswald', sans-serif" }}
-                >
-                  {meta.heading}
-                </h2>
-                <p className="text-xs text-slate-300 leading-relaxed mb-6">
-                  Portal link verified for Fort Slava (Citadel Bastion, Trench Perimeter, Anti-Titan Railgun &amp; Naval Harbor). Ready for Step 3 diorama integration.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => transitionToSector('mainland')}
-                  className="interactive btn-return"
-                >
-                  ← RETURN TO MARLEY MAINLAND WAR TABLE
-                </button>
-              </div>
-            </div>
+            <FortSlavaDioramaScene
+              qualityTier={qualityTier}
+              defconActive={defconActive}
+              layerFilters={slavaFilters}
+              onSelectLandmark={handleSelectLandmark}
+              selectedLandmark={activeAsset}
+              focusTrigger={focusTrigger}
+              fpsRef={fpsRef}
+              onWorkerReady={setWorkerReady}
+              onSwitchTier={handleSwitchTier}
+              resetKey={resetKey}
+            />
           )}
         </Suspense>
       </MapErrorBoundary>
@@ -276,39 +280,39 @@ export default function MarleyMapPage() {
       </div>
 
       {/* Tactical Layer Filters (Bottom-Left) */}
-      {(activeSector === 'mainland' || activeSector === 'liberio') && (
-        <div className="ui-layer tactical-glass absolute bottom-44 left-8 p-4 interactive text-xs tracking-widest space-y-2 shadow-2xl">
-          <p className="text-sky-300 font-bold border-b border-white/15 pb-2 mb-2">
-            &gt; TACTICAL LAYER FILTERS
-          </p>
-          {(activeSector === 'mainland'
-            ? [
-                ['radar', 'RADAR SWEEP'],
-                ['airdrop', 'TITAN AIRDROP ZONES'],
-                ['fleets', 'WARSHIP FLEETS'],
-                ['rails', 'BRASS RAIL NETWORK'],
-                ['cities', 'URBAN DISTRICTS'],
-                ['relief', 'TOPOGRAPHY RELIEF'],
-                ['airships', 'AIRSHIP CORRIDORS'],
-              ]
-            : LIBERIO_LAYER_FILTERS
-          ).map(([key, label]) => {
-            const activeMap = activeSector === 'mainland' ? filters : liberioFilters;
-            const onToggle = activeSector === 'mainland' ? toggleFilter : toggleLiberioFilter;
-            return (
-              <label key={key} className="flex items-center gap-2 cursor-pointer text-slate-200 hover:text-white transition">
-                <input
-                  type="checkbox"
-                  checked={Boolean(activeMap[key])}
-                  onChange={() => onToggle(key)}
-                  className="accent-sky-400"
-                />
-                {label}
-              </label>
-            );
-          })}
-        </div>
-      )}
+      <div className="ui-layer tactical-glass absolute bottom-44 left-8 p-4 interactive text-xs tracking-widest space-y-2 shadow-2xl">
+        <p className="text-sky-300 font-bold border-b border-white/15 pb-2 mb-2">
+          &gt; TACTICAL LAYER FILTERS
+        </p>
+        {(activeSector === 'mainland'
+          ? [
+              ['radar', 'RADAR SWEEP'],
+              ['airdrop', 'TITAN AIRDROP ZONES'],
+              ['fleets', 'WARSHIP FLEETS'],
+              ['rails', 'BRASS RAIL NETWORK'],
+              ['cities', 'URBAN DISTRICTS'],
+              ['relief', 'TOPOGRAPHY RELIEF'],
+              ['airships', 'AIRSHIP CORRIDORS'],
+            ]
+          : activeSector === 'liberio'
+          ? LIBERIO_LAYER_FILTERS
+          : SLAVA_LAYER_FILTERS
+        ).map(([key, label]) => {
+          const activeMap = activeSector === 'mainland' ? filters : activeSector === 'liberio' ? liberioFilters : slavaFilters;
+          const onToggle = activeSector === 'mainland' ? toggleFilter : activeSector === 'liberio' ? toggleLiberioFilter : toggleSlavaFilter;
+          return (
+            <label key={key} className="flex items-center gap-2 cursor-pointer text-slate-200 hover:text-white transition">
+              <input
+                type="checkbox"
+                checked={Boolean(activeMap[key])}
+                onChange={() => onToggle(key)}
+                className="accent-sky-400"
+              />
+              {label}
+            </label>
+          );
+        })}
+      </div>
 
       {/* Telemetry & Quality Controller (Bottom-Left Anchor) */}
       <div className="ui-layer tactical-glass absolute bottom-8 left-8 text-[11px] tracking-widest text-slate-300/85 p-3">

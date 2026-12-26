@@ -90,7 +90,7 @@ function buildNormalAndRoughnessFromHeight(heightBuf, size, strength, roughMin, 
 export function createMarleyWarTableTextures(size = 512, maxAniso = 4) {
   const texSize = Math.min(512, size);
 
-  // 1. War-Table Carved Matte Plaster Terrain Normal, Roughness & Micro-AO Maps
+  // 1. War-Table & Diorama Grainy Sand / Earth / Plaster Normal, Roughness & Micro-AO Maps
   const plasterH = new Float32Array(texSize * texSize);
   const aoArr = new Uint8Array(texSize * texSize * 4);
   for (let y = 0; y < texSize; y++) {
@@ -98,16 +98,17 @@ export function createMarleyWarTableTextures(size = 512, maxAniso = 4) {
     for (let x = 0; x < texSize; x++) {
       const u = x / texSize;
       const macro = tileFbm(u, v, 8, 4);
-      const grain = tileNoise(u * 64, v * 64, 64) * 0.24;
-      const striation = Math.sin((u * 12 + macro * 1.4) * Math.PI * 2) * 0.06;
-      const h = Math.max(0, Math.min(1, macro * 0.8 + grain + striation));
+      const midGrain = tileNoise(u * 48, v * 48, 48) * 0.24;
+      const sandSpeckle = hash2(x * 1.13 + 17, y * 1.37 + 31) * 0.26;
+      const ripple = Math.sin((u * 18 + macro * 1.8) * Math.PI * 2) * 0.08;
+      const h = Math.max(0, Math.min(1, macro * 0.44 + midGrain + sandSpeckle + ripple));
       plasterH[y * texSize + x] = h;
 
-      // Subtle crevice AO matching deeper tooling troughs + gentle diorama edge vignette
+      // Subtle crevice AO matching sand grain troughs + gentle diorama edge vignette
       const edgeX = Math.min(u, 1 - u);
       const edgeY = Math.min(v, 1 - v);
       const edgeRim = Math.min(1, Math.min(edgeX, edgeY) / 0.06);
-      const ao = Math.round((0.78 + h * 0.22) * (0.86 + edgeRim * 0.14) * 255);
+      const ao = Math.round((0.72 + h * 0.28) * (0.86 + edgeRim * 0.14) * 255);
       const o = (y * texSize + x) * 4;
       aoArr[o] = ao;
       aoArr[o + 1] = ao;
@@ -118,10 +119,10 @@ export function createMarleyWarTableTextures(size = 512, maxAniso = 4) {
   const { normalMap: terrainNormalMap, roughnessMap: terrainRoughnessMap } = buildNormalAndRoughnessFromHeight(
     plasterH,
     texSize,
-    2.4,
-    0.72,
-    0.94,
-    10,
+    4.1,
+    0.84,
+    0.98,
+    18,
     maxAniso
   );
   const terrainAOMap = new THREE.DataTexture(aoArr, texSize, texSize, THREE.RGBAFormat);

@@ -17,17 +17,17 @@ function lerpRGB(a, b, t) {
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
 
-// Normalized sRGB -> linear float approximations matching reference matte plaster table palette
-const COL_ABYSS = [0.022, 0.062, 0.105];        // Deep Prussian ocean abyss (#142a3a -> linear)
-const COL_SHELF_MID = [0.068, 0.160, 0.242];    // Mid bathymetric contour shelf
-const COL_SHELF_SHALLOW = [0.138, 0.278, 0.368];// Crisp coastal teal shelf (#3e6f83 -> linear)
-const COL_CREAM = [0.645, 0.545, 0.398];        // Cream sandy plateau lowlands (#d1c1a4)
-const COL_SAGE = [0.285, 0.378, 0.205];         // Muted sage fertile river plains (#8fa073)
-const COL_OCHRE = [0.575, 0.405, 0.188];        // Warm desert ochre dunes & hills (#c9a570)
-const COL_MESA = [0.475, 0.258, 0.125];         // Terracotta sandstone Fort Salta cliffs
-const COL_GRANITE = [0.162, 0.182, 0.205];      // Dark carved granite alpine ridge cliffs
-const COL_SNOW = [0.855, 0.875, 0.898];         // Crisp frosted white alpine crest snow
-const COL_RIVER = [0.085, 0.245, 0.315];        // Deep turquoise river channels
+// Normalized sRGB -> linear float approximations tuned for ACESFilmic + keyLight 2.85 (warm golden sand, never snow)
+const COL_ABYSS = [0.020, 0.056, 0.098];        // Deep Prussian ocean abyss
+const COL_SHELF_MID = [0.058, 0.142, 0.218];    // Mid bathymetric contour shelf
+const COL_SHELF_SHALLOW = [0.118, 0.248, 0.335];// Crisp coastal teal shelf
+const COL_CREAM = [0.385, 0.285, 0.158];        // Warm sandy lowland buff (zero white blowout)
+const COL_SAGE = [0.165, 0.235, 0.105];         // Muted sage fertile river plains
+const COL_OCHRE = [0.365, 0.225, 0.088];        // Rich golden desert ochre dunes & hills
+const COL_MESA = [0.315, 0.148, 0.068];         // Terracotta sandstone Fort Salta cliffs
+const COL_GRANITE = [0.125, 0.140, 0.158];      // Dark carved granite alpine ridge cliffs
+const COL_SNOW = [0.805, 0.835, 0.865];         // Crisp frosted white alpine crest snow (peaks only)
+const COL_RIVER = [0.062, 0.195, 0.258];        // Deep turquoise river channels
 
 const HBAO_DIRS = [
   [1, 0],
@@ -50,6 +50,7 @@ self.onmessage = (event) => {
   const erodeDelta = new Float32Array(count);
   const normalData = new Float32Array(count * 3);
   const colorData = new Float32Array(count * 3);
+  const splatData = new Uint8Array(count * 4);
 
   const stepX = MARLEY_SLAB_W / (cols - 1);
   const stepZ = MARLEY_SLAB_D / (rows - 1);
@@ -175,9 +176,9 @@ self.onmessage = (event) => {
         const ochreW = Math.min(1, southDesert * 0.82 + northDesert * 0.45 + smoothstepJS(3.8, 7.6, h) * 0.55);
         col = lerpRGB(col, COL_OCHRE, ochreW);
 
-        // Warm cream beach sand lip along gentle shorelines
+        // Warm golden beach sand lip along gentle shorelines
         const beachLip = (1.0 - smoothstepJS(0.01, 0.08, land)) * (1 - smoothstepJS(0.18, 0.38, slope)) * (1 - sageFactor * 0.65);
-        col = lerpRGB(col, [0.74, 0.64, 0.48], beachLip * 0.48);
+        col = lerpRGB(col, [0.42, 0.285, 0.135], beachLip * 0.58);
 
         const dSalta = Math.hypot((x - 34) * 0.92, (z - 38) * 1.02);
         if (dSalta < 16.5 && slope > 0.20) {
@@ -202,6 +203,28 @@ self.onmessage = (event) => {
         col = [col[0] * aoCombined, col[1] * aoCombined, col[2] * aoCombined];
       }
 
+      let sR = 0; let sG = 0; let sB = 0; let sA = 0;
+      if (land <= 0.0) {
+        sR = 140; sG = 20; sB = 95; sA = 0;
+      } else {
+        const rockWeight = Math.min(1, smoothstepJS(0.20, 0.50, slope) * smoothstepJS(3.2, 8.0, h));
+        const greenWeight = Math.max(
+          Math.exp(-Math.pow((x - 76) / 28, 2) - Math.pow((z - 6) / 20, 2)) * 0.9,
+          Math.exp(-Math.pow((x + 14) / 36, 2) - Math.pow((z - 4) / 24, 2)) * 0.85,
+          Math.exp(-Math.pow((x + 90) / 22, 2) - Math.pow((z + 68) / 26, 2)) * 0.92
+        );
+        const sandWeight = Math.max(0.15, 1.0 - greenWeight - rockWeight);
+        sR = Math.round(Math.min(1, sandWeight) * 255);
+        sG = Math.round(Math.min(1, greenWeight) * 255);
+        sB = Math.round(Math.min(1, rockWeight) * 255);
+        sA = Math.round(Math.min(1, smoothstepJS(10.8, 16.0, h) * 0.5) * 255);
+      }
+      const sOff = ((rows - 1 - gz) * cols + gx) * 4;
+      splatData[sOff] = sR;
+      splatData[sOff + 1] = sG;
+      splatData[sOff + 2] = sB;
+      splatData[sOff + 3] = sA;
+
       colorData[idx * 3] = Math.max(0.01, Math.min(1, col[0]));
       colorData[idx * 3 + 1] = Math.max(0.01, Math.min(1, col[1]));
       colorData[idx * 3 + 2] = Math.max(0.01, Math.min(1, col[2]));
@@ -215,9 +238,10 @@ self.onmessage = (event) => {
       heightData,
       normalData,
       colorData,
+      splatData,
       minH,
       maxH,
     },
-    [heightData.buffer, normalData.buffer, colorData.buffer]
+    [heightData.buffer, normalData.buffer, colorData.buffer, splatData.buffer]
   );
 };
