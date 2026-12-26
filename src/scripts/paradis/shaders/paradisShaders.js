@@ -63,10 +63,10 @@ export function createParadisTerrainMaterial({ biomeTexs, splatMaskTex, terrainU
         '#include <begin_vertex>',
         `#include <begin_vertex>
          if (transformed.y > 0.0) {
-           // GPU ridged vertex displacement accentuating northern mountain crags & peaks
-           float ridgeAmp = smoothstep(14.0, 44.0, transformed.y);
-           float cragN = 1.0 - abs(fbm2(transformed.xz * 0.055 + vec2(3.7, 8.1)) * 2.0 - 1.0);
-           transformed.y += cragN * ridgeAmp * 11.5;
+           // GPU ridged vertex displacement accentuating northern mountain crags & snow peaks
+           float ridgeAmp = smoothstep(13.0, 42.0, transformed.y);
+           float cragN = 1.0 - abs(fbm2(transformed.xz * 0.052 + vec2(3.7, 8.1)) * 2.0 - 1.0);
+           transformed.y += cragN * ridgeAmp * 14.5;
            transformed.y *= mix(0.24, 1.0, uReliefScale);
          }`
       )
@@ -105,6 +105,22 @@ export function createParadisTerrainMaterial({ biomeTexs, splatMaskTex, terrainU
            vec4 ty = texture2D(uRockTex, p.xz * 0.048);
            vec4 tz = texture2D(uRockTex, p.xy * 0.048);
            return tx * an.x + ty * an.y + tz * an.z;
+         }
+         float sdSeg2(vec2 p, vec2 a, vec2 b) {
+           vec2 pa = p - a;
+           vec2 ba = b - a;
+           float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
+           return length(pa - ba * h);
+         }
+         float evalRiverX(float z) {
+           float g0 = exp(-pow((z + 118.0) / 17.0, 2.0));
+           float g1 = exp(-pow((z + 42.0) / 16.0, 2.0));
+           float g2 = exp(-pow(z / 19.0, 2.0));
+           float g3 = exp(-pow((z - 42.0) / 15.0, 2.0));
+           float g4 = exp(-pow((z - 101.0) / 10.0, 2.0));
+           float g5 = exp(-pow((z - 139.0) / 8.5, 2.0));
+           float g6 = exp(-pow((z - 196.0) / 20.0, 2.0));
+           return -9.0 * g0 + 11.0 * g1 + 26.0 * g2 - 10.5 * g3 + 8.5 * g4 - 7.5 * g5 + 11.5 * g6;
          }`
       )
       .replace(
@@ -132,44 +148,104 @@ export function createParadisTerrainMaterial({ biomeTexs, splatMaskTex, terrainU
          vec3 cRock = triplanarRock(vTerrainWorldPos, normalize(vTerrainWorldNorm)).rgb * 0.38;
          vec3 cSnow = texture2D(uSnowTex, tXZ * 0.055).rgb * 0.96;
 
-         // Segmented patchwork agricultural farmland grids inside Sina-Rose-Maria rings
-         float ringBelt = smoothstep(81.5, 87.5, tR) * (1.0 - smoothstep(148.5, 154.5, tR)) * smoothstep(2.0, 4.5, tH) * (1.0 - smoothstep(0.16, 0.30, slope));
-         vec2 farmCell = floor(tXZ * 0.085);
-         vec2 farmFract = fract(tXZ * 0.085);
+         // Compute exact River & Road SDF distances first so agricultural fields strictly terminate at road verges & riverbanks
+         float riverX = evalRiverX(tXZ.y);
+         float riverX2 = evalRiverX(tXZ.y + 2.0);
+         float riverSlope = sqrt(1.0 + pow((riverX2 - riverX) * 0.5, 2.0));
+         float riverDist = (tXZ.y >= -160.0 && tXZ.y <= 250.0) ? abs(tXZ.x - riverX) / riverSlope : 999.0;
+
+         float nsDist = (tXZ.y >= -${WALL_MARIA_R + 4}.0 && tXZ.y <= 242.0) ? abs(tXZ.x - riverX - 7.4) : 999.0;
+         float ewDist = (abs(tXZ.x) <= ${WALL_MARIA_R + 6}.0) ? abs(tXZ.y) : 999.0;
+         float patrolDist = min(abs(tR - ${WALL_SINA_R - 4}.4), min(abs(tR - ${WALL_ROSE_R - 4}.4), abs(tR - ${WALL_MARIA_R - 4}.4)));
+         float mitrasAveDist = min(abs(tR - 23.0), min(abs(tR - 44.0), abs(tR - 58.0)));
+         float diagDist = (tR >= 12.0 && tR <= ${WALL_SINA_R - 2}.0) ? min(abs(tXZ.x - tXZ.y), abs(tXZ.x + tXZ.y)) * 0.7071 : 999.0;
+         float pavedDist = min(min(nsDist, ewDist), min(mitrasAveDist, diagDist));
+
+         float trScout = sdSeg2(tXZ, vec2(0.0, ${WALL_SINA_R + 6}.0), vec2(-45.0, 88.0));
+         float trUtg = sdSeg2(tXZ, vec2(-45.0, 88.0), vec2(-78.0, 114.0));
+         float trQuinta = sdSeg2(tXZ, vec2(-78.0, 114.0), vec2(-${WALL_ROSE_R + 4}.0, 0.0));
+         float trOrph = sdSeg2(tXZ, vec2(0.0, ${WALL_SINA_R + 6}.0), vec2(55.0, 96.0));
+         float trRag = sdSeg2(tXZ, vec2(55.0, 96.0), vec2(38.0, 134.0));
+         float trKaranRag = sdSeg2(tXZ, vec2(${WALL_ROSE_R + 4}.0, 0.0), vec2(38.0, 134.0));
+         float trRagShig = sdSeg2(tXZ, vec2(38.0, 134.0), vec2(4.0, ${WALL_MARIA_R - 4}.0));
+         float trDauper = sdSeg2(tXZ, vec2(-4.0, ${WALL_ROSE_R + 6}.0), vec2(-64.0, 136.0));
+         float trGiant = sdSeg2(tXZ, vec2(-64.0, 136.0), vec2(-102.0, 178.0));
+         float ruralDist = min(patrolDist, min(min(min(trScout, trUtg), min(trQuinta, trOrph)), min(min(trRag, trKaranRag), min(trRagShig, min(trDauper, trGiant)))));
+         float minCorridor = min(riverDist - 2.2, min(pavedDist, ruralDist));
+
+         // Surveyed polar-aligned agricultural estates inside Sina-Rose-Maria rings (never bleeding across roads or river!)
+         float ringBelt = smoothstep(81.5, 86.5, tR) * (1.0 - smoothstep(149.0, 154.0, tR)) * smoothstep(2.0, 4.5, tH) * (1.0 - smoothstep(0.18, 0.32, slope));
+         float corridorCut = smoothstep(2.6, 4.8, minCorridor);
+         float theta = atan(tXZ.y, tXZ.x) + 3.14159265;
+         vec2 polarUv = vec2(theta * 14.0, tR * 0.082);
+         vec2 farmCell = floor(polarUv);
+         vec2 farmFract = fract(polarUv);
          float parcelId = hash2(farmCell);
-         float parcelEdge = smoothstep(0.0, 0.09, farmFract.x) * smoothstep(0.0, 0.09, farmFract.y) * smoothstep(1.0, 0.91, farmFract.x) * smoothstep(1.0, 0.91, farmFract.y);
-         vec3 cropWheat = vec3(0.28, 0.24, 0.09);
-         vec3 cropOlive = vec3(0.11, 0.17, 0.06);
-         vec3 cropPlowed = vec3(0.15, 0.11, 0.07);
-         vec3 farmTone = mix(cropOlive, mix(cropWheat, cropPlowed, step(0.66, parcelId)), step(0.33, parcelId));
-         farmTone *= 0.88 + 0.12 * sin((tXZ.x + tXZ.y) * 1.4);
-         farmTone = mix(cDirt * 0.72, farmTone, parcelEdge);
-         cGrass = mix(cGrass, farmTone, ringBelt * 0.74);
+         float borderMin = min(min(farmFract.x, 1.0 - farmFract.x), min(farmFract.y, 1.0 - farmFract.y));
+         float parcelEdge = smoothstep(0.035, 0.11, borderMin);
+         float hedgeBand = (1.0 - smoothstep(0.02, 0.07, borderMin)) * smoothstep(0.0, 0.025, borderMin);
+
+         float plowRow = 0.90 + 0.10 * sin((polarUv.y + step(0.5, fract(parcelId * 7.3)) * polarUv.x) * 26.0);
+         vec3 cropGoldenWheat = vec3(0.42, 0.33, 0.11) * plowRow;
+         vec3 cropLushClover = vec3(0.12, 0.24, 0.07) * plowRow;
+         vec3 cropSpringGreen = vec3(0.19, 0.30, 0.09) * plowRow;
+         vec3 cropTilledLoam = vec3(0.14, 0.10, 0.065) * plowRow;
+         vec3 farmTone = mix(cropLushClover, mix(cropGoldenWheat, mix(cropTilledLoam, cropSpringGreen, step(0.76, parcelId)), step(0.50, parcelId)), step(0.24, parcelId));
+         farmTone = mix(vec3(0.12, 0.10, 0.08), farmTone, parcelEdge);
+         farmTone = mix(farmTone, vec3(0.055, 0.11, 0.035), hedgeBand * 0.72);
+         cGrass = mix(cGrass, farmTone, ringBelt * corridorCut * 0.88);
 
          // Shore transition & slate cliffs
          float shoreW = (1.0 - smoothstep(0.2, 2.2, tH)) * smoothstep(-3.0, 0.0, tH);
          float dirtW = clamp(smoothstep(0.14, 0.32, slope) * 0.45 + flowW * 0.50 + screeW * 0.45, 0.0, 1.0);
          float rockW = smoothstep(0.20, 0.44, slope + (macro - 0.5) * 0.12);
-         float snowW = smoothstep(29.0, 46.0, tH + (macro - 0.5) * 7.0) * (1.0 - smoothstep(0.42, 0.68, slope));
-         snowW = max(snowW, smoothstep(32.0, 50.0, tH) * smoothstep(0.54, 0.78, concavity) * 0.78);
+         float snowW = smoothstep(22.0, 39.0, tH + (macro - 0.5) * 7.5) * (1.0 - smoothstep(0.46, 0.74, slope));
+         snowW = max(snowW, smoothstep(26.0, 44.0, tH) * smoothstep(0.50, 0.76, concavity) * 0.85);
 
          vec3 tAlbedo = mix(cGrass, cDirt, dirtW);
          tAlbedo = mix(tAlbedo, cRock, rockW);
          tAlbedo = mix(tAlbedo, vec3(0.11, 0.11, 0.10), shoreW * 0.82);
          tAlbedo = mix(tAlbedo, cSnow, snowW);
 
-         // Imperial paved stone roads linking N/S/E/W gates into Mitras
-         float riverOff = sin(tXZ.y * 0.022) * 14.0 + cos(tXZ.y * 0.011) * 3.5;
-         float nsRoad = 1.0 - smoothstep(1.0, 2.4, abs(tXZ.x - riverOff - 7.0));
-         float ewRoad = 1.0 - smoothstep(1.0, 2.4, abs(tXZ.y));
-         float roadMask = max(nsRoad * step(-${WALL_MARIA_R}.0, tXZ.y) * step(tXZ.y, ${WALL_MARIA_R + 7}.0), ewRoad * step(-${WALL_ROSE_R}.0, tXZ.x) * step(tXZ.x, ${WALL_ROSE_R}.0)) * step(2.0, tH);
-         tAlbedo = mix(tAlbedo, vec3(0.22, 0.19, 0.15), roadMask * 0.78);
+         // Wet stone margin & sandy gravel embankment along river canal passage
+         float canalBankMask = (1.0 - smoothstep(3.2, 6.4, riverDist)) * smoothstep(-1.5, 2.5, tH);
+         tAlbedo = mix(tAlbedo, vec3(0.21, 0.19, 0.16), canalBankMask * 0.82);
 
-         // Contact AO along Wall Maria / Rose / Sina bases + gully crevice AO + soft drifting cloud shadows
+         // Analytical SDF urban plazas (Mitras Capital & 12 circular gate bastions)
+         float dBastionS = min(min(length(tXZ - vec2(0.0, ${WALL_SINA_R + 5.5})), length(tXZ - vec2(0.0, -${WALL_SINA_R + 5.5}))), min(length(tXZ - vec2(${WALL_SINA_R + 5.5}, 0.0)), length(tXZ - vec2(-${WALL_SINA_R + 5.5}, 0.0)))) - 10.2;
+         float dBastionR = min(min(length(tXZ - vec2(0.0, ${WALL_ROSE_R + 5.5})), length(tXZ - vec2(0.0, -${WALL_ROSE_R + 5.5}))), min(length(tXZ - vec2(${WALL_ROSE_R + 5.5}, 0.0)), length(tXZ - vec2(-${WALL_ROSE_R + 5.5}, 0.0)))) - 11.0;
+         float dBastionM = min(min(length(tXZ - vec2(0.0, ${WALL_MARIA_R + 5.5})), length(tXZ - vec2(0.0, -${WALL_MARIA_R + 5.5}))), min(length(tXZ - vec2(${WALL_MARIA_R + 5.5}, 0.0)), length(tXZ - vec2(-${WALL_MARIA_R + 5.5}, 0.0)))) - 11.0;
+         float dBastionAny = min(dBastionS, min(dBastionR, dBastionM));
+         float dMitrasPlaza = tR - 70.0;
+         float dUrbanPlaza = min(dMitrasPlaza, dBastionAny);
+         float plazaMask = (1.0 - smoothstep(-2.5, 2.5, dUrbanPlaza)) * step(1.8, tH) * (1.0 - smoothstep(0.24, 0.42, slope));
+         vec2 cobbleGrid = abs(fract(tXZ * 0.72) - 0.5);
+         float cobbleStone = 0.86 + 0.14 * smoothstep(0.05, 0.25, min(cobbleGrid.x, cobbleGrid.y));
+         vec3 plazaCol = mix(cDirt * 0.86, vec3(0.28, 0.26, 0.23) * cobbleStone, 0.72);
+         tAlbedo = mix(tAlbedo, plazaCol, plazaMask * 0.76);
+
+         // Crisp Imperial Dressed-Limestone Highways (high contrast curb & cobblestone surface)
+         float pavedMask = (1.0 - smoothstep(1.65, 2.65, pavedDist)) * step(1.8, tH) * (1.0 - smoothstep(0.30, 0.48, slope));
+         float pavedCurb = exp(-pow((pavedDist - 2.35) / 0.52, 2.0)) * step(1.8, tH) * (1.0 - smoothstep(0.30, 0.48, slope));
+         vec3 pavedCol = vec3(0.55, 0.50, 0.42) * (0.90 + 0.10 * smoothstep(0.1, 0.4, min(cobbleGrid.x, cobbleGrid.y)));
+         tAlbedo = mix(tAlbedo, vec3(0.14, 0.13, 0.11), pavedCurb * 0.62);
+         tAlbedo = mix(tAlbedo, pavedCol, pavedMask * 0.94);
+
+         // Packed Sandy-Ochre Countryside Roads with grassy verge & twin wagon-wheel tracks
+         float ruralMask = (1.0 - smoothstep(1.45, 2.45, ruralDist)) * step(1.8, tH) * (1.0 - smoothstep(0.30, 0.48, slope));
+         float ruralVerge = exp(-pow((ruralDist - 2.2) / 0.55, 2.0)) * step(1.8, tH) * (1.0 - smoothstep(0.30, 0.48, slope));
+         float wheelRuts = smoothstep(0.28, 0.78, abs(ruralDist - 0.68));
+         vec3 dirtRoadCol = mix(vec3(0.31, 0.24, 0.16), vec3(0.49, 0.40, 0.28), wheelRuts);
+         tAlbedo = mix(tAlbedo, vec3(0.11, 0.14, 0.06), ruralVerge * 0.55);
+         tAlbedo = mix(tAlbedo, dirtRoadCol, ruralMask * 0.92);
+         float anyRoadMask = max(pavedMask, ruralMask);
+
+         // Contact AO along Wall Maria / Rose / Sina + bastion bases + gully crevice AO + soft drifting cloud shadows
          float aoM = exp(-pow((tR - ${WALL_MARIA_R}.0) / 3.2, 2.0));
          float aoR = exp(-pow((tR - ${WALL_ROSE_R}.0) / 3.0, 2.0));
          float aoS = exp(-pow((tR - ${WALL_SINA_R}.0) / 2.8, 2.0));
-         float wallAO = 1.0 - max(max(aoM, aoR), aoS) * 0.42;
+         float aoBastion = exp(-pow(abs(dBastionAny) / 2.4, 2.0));
+         float wallAO = 1.0 - max(max(aoM, aoR), max(aoS, aoBastion * 0.85)) * 0.44;
          float gullyAO = mix(1.0, 0.74, clamp((concavity - 0.48) * 1.6, 0.0, 1.0) * 0.75 + flowW * 0.30);
          float cloudField = fbm2(tXZ * 0.0072 + vec2(uTime * 0.013, uTime * 0.005));
          float cloudShadow = mix(1.0, 0.68, smoothstep(0.47, 0.78, cloudField) * uVolFog);
@@ -190,7 +266,7 @@ export function createParadisTerrainMaterial({ biomeTexs, splatMaskTex, terrainU
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-         roughnessFactor = mix(0.92, 0.72, clamp(flowW * 0.35 + terrainSnow * 0.55, 0.0, 1.0));`
+         roughnessFactor = mix(0.92, 0.72, clamp(flowW * 0.35 + terrainSnow * 0.55 + anyRoadMask * 0.32, 0.0, 1.0));`
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -205,6 +281,20 @@ export function createParadisTerrainMaterial({ biomeTexs, splatMaskTex, terrainU
          float sweep = fract(ang - uTime * 0.18);
          float sweepBeam = smoothstep(0.0, 0.14, sweep) * (1.0 - smoothstep(0.135, 0.14, sweep));
          totalEmissiveRadiance += hudTint * sweepBeam * 0.20 * uRadarVis * step(rDist, 290.0);`
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+         // Multi-bounce Global Illumination: sky zenith fill, snow/farmland cliff bounce & Mitras warm radiance bleed
+         float skyGIMask = clamp(0.5 + 0.5 * vTerrainWorldNorm.y, 0.0, 1.0);
+         vec3 skyGICol = mix(vec3(0.09, 0.16, 0.25), vec3(0.24, 0.05, 0.04), uDefcon);
+         float sunBounceFace = clamp(0.35 - 0.65 * dot(normalize(vTerrainWorldNorm.xz + vec2(0.0001)), normalize(uSunDir.xz)), 0.0, 1.0);
+         vec3 alpineBounceCol = mix(vec3(0.20, 0.23, 0.14), vec3(0.44, 0.50, 0.58), terrainSnow);
+         vec3 ringWarmBounce = mix(alpineBounceCol, vec3(0.32, 0.25, 0.14), step(75.0, tR) * step(tR, 158.0) * (1.0 - terrainSnow));
+         float urbanRadiance = (1.0 - smoothstep(14.0, 48.0, tR)) * smoothstep(2.0, 5.0, vTerrainWorldPos.y);
+         vec3 urbanGlowCol = mix(vec3(0.28, 0.18, 0.08), vec3(0.46, 0.11, 0.05), uDefcon);
+         vec3 terrainGI = skyGICol * skyGIMask * 0.30 + ringWarmBounce * sunBounceFace * 0.38 + urbanGlowCol * urbanRadiance * 0.24;
+         reflectedLight.indirectDiffuse += terrainGI * diffuseColor.rgb;`
       )
       .replace(
         '#include <fog_fragment>',
@@ -237,7 +327,7 @@ export function createWallWeatheredMaterial(wallPBR, terrainUniforms) {
     roughnessMap: wallPBR.roughnessMap,
     roughness: 0.88,
     metalness: 0.03,
-    envMapIntensity: 0.28,
+    envMapIntensity: 0.42,
     side: THREE.DoubleSide,
   });
 
@@ -254,13 +344,15 @@ export function createWallWeatheredMaterial(wallPBR, terrainUniforms) {
         '#include <common>',
         `#include <common>
          varying vec2 vWallUv;
-         varying vec3 vWallWorld;`
+         varying vec3 vWallWorld;
+         varying vec3 vWallWorldNorm;`
       )
       .replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
          vWallUv = uv;
-         vWallWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+         vWallWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+         vWallWorldNorm = normalize(mat3(modelMatrix) * normal);`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -272,7 +364,8 @@ export function createWallWeatheredMaterial(wallPBR, terrainUniforms) {
          uniform float uVolFog;
          uniform vec3 uSunDir;
          varying vec2 vWallUv;
-         varying vec3 vWallWorld;`
+         varying vec3 vWallWorld;
+         varying vec3 vWallWorldNorm;`
       )
       .replace(
         '#include <map_fragment>',
@@ -284,6 +377,16 @@ export function createWallWeatheredMaterial(wallPBR, terrainUniforms) {
          diffuseColor.rgb *= mix(1.0, 0.74, streakMask * 0.55);
          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.30, 0.18), baseMoss * 0.45);
          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.82, 0.77), topWear * 0.28);`
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+         // Ground-to-wall warm bounce irradiance + upper sky skylight fill
+         vec3 wN = normalize(vWallWorldNorm);
+         float groundBounce = (1.0 - smoothstep(0.0, 0.65, vWallUv.y)) * (0.45 + 0.55 * max(dot(-wN.xz, normalize(uSunDir.xz)), 0.0));
+         vec3 giGround = mix(vec3(0.22, 0.24, 0.15), vec3(0.38, 0.12, 0.08), uDefcon) * groundBounce;
+         vec3 giSky = mix(vec3(0.11, 0.18, 0.27), vec3(0.22, 0.06, 0.05), uDefcon) * smoothstep(0.32, 1.0, vWallUv.y);
+         reflectedLight.indirectDiffuse += (giGround + giSky) * diffuseColor.rgb * 0.34 * (1.0 - baseMoss * 0.28);`
       )
       .replace(
         '#include <fog_fragment>',
@@ -512,15 +615,40 @@ export const PARADIS_CINEMA_SHADER = {
     }
     void main() {
       vec2 dir = vUv - 0.5;
-      float r = texture2D(tDiffuse, vUv + dir * 0.0008).r;
+      float rDist = length(dir);
+      float caAmt = 0.00045 + rDist * 0.0014;
+      float r = texture2D(tDiffuse, vUv + dir * caAmt).r;
       float g = texture2D(tDiffuse, vUv).g;
-      float b = texture2D(tDiffuse, vUv - dir * 0.0008).b;
+      float b = texture2D(tDiffuse, vUv - dir * caAmt).b;
       vec3 col = vec3(r, g, b);
+
+      // Subtle thresholded warm anamorphic halation on bright snow peaks, beacons & specular glints
+      vec3 hL = texture2D(tDiffuse, vUv + vec2(-0.0032, 0.0)).rgb;
+      vec3 hR = texture2D(tDiffuse, vUv + vec2(0.0032, 0.0)).rgb;
+      vec3 hU = texture2D(tDiffuse, vUv + vec2(0.0, 0.0022)).rgb;
+      vec3 hD = texture2D(tDiffuse, vUv + vec2(0.0, -0.0022)).rgb;
+      vec3 blurSample = (hL + hR + hU + hD) * 0.25;
+      float luma = dot(blurSample, vec3(0.299, 0.587, 0.114));
+      float halationMask = smoothstep(0.68, 0.96, luma);
+      vec3 halationTint = mix(vec3(1.0, 0.78, 0.52), vec3(1.0, 0.34, 0.18), uDefcon);
+      col += blurSample * halationTint * halationMask * 0.16;
+
+      // Dual-tone cinema split-toning: cool steel-cobalt shadows + warm golden-ivory highlights
+      float colLuma = dot(col, vec3(0.299, 0.587, 0.114));
+      vec3 coolShadow = mix(vec3(0.04, 0.08, 0.14), vec3(0.11, 0.02, 0.02), uDefcon);
+      vec3 warmHigh = mix(vec3(1.04, 0.99, 0.93), vec3(1.12, 0.84, 0.76), uDefcon);
+      col = mix(col + coolShadow * 0.12 * (1.0 - smoothstep(0.0, 0.38, colLuma)), col * warmHigh, smoothstep(0.35, 0.92, colLuma));
+
+      // Gentle filmic S-curve contrast + DEFCON crimson grade
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
       vec3 crimson = vec3(col.r * 1.15 + 0.01, col.g * 0.84, col.b * 0.80);
-      col = mix(col, crimson, uDefcon);
-      float vig = 1.0 - dot(dir, dir) * 0.34;
+      col = mix(col, crimson, uDefcon * 0.72);
+
+      // Oval cinema vignette + ultra-fine film grain
+      vec2 vDir = dir * vec2(1.05, 1.18);
+      float vig = 1.0 - dot(vDir, vDir) * 0.32;
       col *= vig;
-      float grain = (hash12(vUv * vec2(1280.0, 720.0) + fract(uTime * 15.7) * 80.0) - 0.5) * 0.012;
+      float grain = (hash12(vUv * vec2(1280.0, 720.0) + fract(uTime * 15.7) * 80.0) - 0.5) * 0.011;
       col += grain;
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }

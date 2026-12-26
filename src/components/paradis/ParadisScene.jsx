@@ -26,6 +26,7 @@ import {
   createWallMasonryPBR,
   createFoliageAlphaTextures,
   createSoftGlowTexture,
+  createBuildingDetailPBR,
 } from '../../scripts/paradis/proceduralTextures.js';
 import { createRoofPBR } from '../../scripts/terrainPbrUtils.js';
 import {
@@ -41,6 +42,13 @@ import {
   createValleyFogLayerMaterial,
   PARADIS_CINEMA_SHADER,
 } from '../../scripts/paradis/shaders/paradisShaders.js';
+import { canPlaceFoliage, sdfRiver, sdfWallMasonry } from '../../scripts/paradis/paradisSdf.js';
+import {
+  mergeGeometriesClean,
+  createArchitectureArchetypeGeos,
+  generateShapeGrammarCityLayouts,
+  generateWorldDressingLayouts,
+} from '../../scripts/paradis/proceduralArchitecture.js';
 
 function createRng(seedInit = 51893) {
   let s = seedInit >>> 0;
@@ -272,7 +280,7 @@ export default function ParadisScene({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
+    renderer.toneMappingExposure = 1.04;
     renderer.outputEncoding = THREE.sRGBEncoding;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
@@ -302,7 +310,7 @@ export default function ParadisScene({
         composer = new EffectComposer(renderer, msaaTarget);
         composer.setPixelRatio(dpr);
         composer.addPass(new RenderPass(scene, camera));
-        bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.26, 0.42, 0.88);
+        bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.24, 0.54, 0.84);
         cinemaPass = new ShaderPass(PARADIS_CINEMA_SHADER);
         composer.addPass(bloomPass);
         composer.addPass(cinemaPass);
@@ -361,18 +369,19 @@ export default function ParadisScene({
       iblCvs.width = 256;
       iblCvs.height = 128;
       const iblCtx = iblCvs.getContext('2d');
-      // Subtle low-intensity sky/ground IBL so shadows retain rich blue-slate depth without washing out sunlight contrast
+      // Multi-stop sky/horizon/terrain-bounce equirectangular IBL for rich GI reflections & glass sheen
       const iblGrad = iblCtx.createLinearGradient(0, 0, 0, 128);
-      iblGrad.addColorStop(0.0, '#13243b');
-      iblGrad.addColorStop(0.42, '#354f6c');
-      iblGrad.addColorStop(0.5, '#786148');
-      iblGrad.addColorStop(0.58, '#1b2217');
-      iblGrad.addColorStop(1.0, '#0d1311');
+      iblGrad.addColorStop(0.0, '#0f1f36');
+      iblGrad.addColorStop(0.32, '#274363');
+      iblGrad.addColorStop(0.46, '#496d90');
+      iblGrad.addColorStop(0.51, '#8f6d4c');
+      iblGrad.addColorStop(0.58, '#24291b');
+      iblGrad.addColorStop(1.0, '#0b141c');
       iblCtx.fillStyle = iblGrad;
       iblCtx.fillRect(0, 0, 256, 128);
-      const sunGlow = iblCtx.createRadialGradient(212, 54, 2, 212, 54, 38);
-      sunGlow.addColorStop(0, 'rgba(255, 224, 174, 0.65)');
-      sunGlow.addColorStop(0.4, 'rgba(210, 154, 96, 0.22)');
+      const sunGlow = iblCtx.createRadialGradient(212, 54, 2, 212, 54, 44);
+      sunGlow.addColorStop(0, 'rgba(255, 232, 186, 0.78)');
+      sunGlow.addColorStop(0.38, 'rgba(222, 162, 102, 0.28)');
       sunGlow.addColorStop(1, 'rgba(180, 130, 80, 0)');
       iblCtx.fillStyle = sunGlow;
       iblCtx.fillRect(0, 0, 256, 128);
@@ -389,26 +398,42 @@ export default function ParadisScene({
       envRT = null;
     }
 
-    scene.add(new THREE.HemisphereLight(0x6d9cd2, 0x161c14, 0.36));
-    scene.add(new THREE.AmbientLight(0x88aac8, 0.12));
+    // L2 Spherical Harmonics LightProbe + Multi-Bounce GI Fill Lights
+    const shGI = new THREE.SphericalHarmonics3();
+    shGI.coefficients[0].set(0.44, 0.48, 0.54);
+    shGI.coefficients[1].set(-0.06, 0.05, 0.16);
+    shGI.coefficients[2].set(0.05, 0.03, -0.04);
+    shGI.coefficients[3].set(0.22, 0.15, 0.05);
+    shGI.coefficients[4].set(0.03, 0.02, 0.01);
+    shGI.coefficients[6].set(0.02, 0.03, 0.05);
+    const giProbe = new THREE.LightProbe(shGI, 0.85);
+    scene.add(giProbe);
 
-    const keyLight = new THREE.DirectionalLight(0xffdfb4, 1.62);
+    scene.add(new THREE.HemisphereLight(0x75a4da, 0x202619, 0.40));
+    scene.add(new THREE.AmbientLight(0x88aac8, 0.10));
+
+    const keyLight = new THREE.DirectionalLight(0xffdfb4, 1.66);
     keyLight.position.copy(sunDir).multiplyScalar(380);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
     keyLight.shadow.radius = 3.5;
-    keyLight.shadow.camera.left = -220;
-    keyLight.shadow.camera.right = 220;
-    keyLight.shadow.camera.top = 220;
-    keyLight.shadow.camera.bottom = -220;
-    keyLight.shadow.camera.near = 65;
-    keyLight.shadow.camera.far = 780;
+    keyLight.shadow.camera.left = -285;
+    keyLight.shadow.camera.right = 285;
+    keyLight.shadow.camera.top = 340;
+    keyLight.shadow.camera.bottom = -235;
+    keyLight.shadow.camera.near = 60;
+    keyLight.shadow.camera.far = 920;
     keyLight.shadow.bias = -0.00025;
     keyLight.shadow.normalBias = 0.03;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x3a6494, 0.16);
-    fillLight.position.set(-240, 95, 190);
+    // Opposite-azimuth terrain & limestone bounce GI light + subtle alpine sky rim fill
+    const bounceLight = new THREE.DirectionalLight(0x8d7b5d, 0.30);
+    bounceLight.position.set(-sunDir.x * 260, 110, -sunDir.z * 260);
+    scene.add(bounceLight);
+
+    const fillLight = new THREE.DirectionalLight(0x4b7cb2, 0.20);
+    fillLight.position.set(-220, 145, 200);
     scene.add(fillLight);
 
     // --- HEIGHT SAMPLER (SYNCS TO WORKER TRANSFERABLE BUFFER WHEN READY) ---
@@ -457,6 +482,15 @@ export default function ParadisScene({
     const roofPBR = createRoofPBR(2, 2);
     trackTex(roofPBR.normalMap);
     trackTex(roofPBR.roughnessMap);
+
+    const bldgPBR = createBuildingDetailPBR(preset.textureSize, maxAniso);
+    trackTex(bldgPBR.facadeMap);
+    trackTex(bldgPBR.facadeEmissiveMap);
+    trackTex(bldgPBR.facadeNormalMap);
+    trackTex(bldgPBR.facadeRoughnessMap);
+    trackTex(bldgPBR.churchMap);
+    trackTex(bldgPBR.churchEmissiveMap);
+    trackTex(bldgPBR.roofTileMap);
 
     const glowTex = trackTex(createSoftGlowTexture());
 
@@ -531,29 +565,121 @@ export default function ParadisScene({
     oceanMesh.rotation.x = -Math.PI / 2;
     scene.add(oceanMesh);
 
+    const wallMat = trackMat(createWallWeatheredMaterial(wallPBR, terrainUniforms));
     const riverWaterMat = trackMat(createRiverMaterial(oceanUniforms));
     let riverMesh = null;
+    let quayMesh = null;
     function rebuildRiverMesh() {
       if (riverMesh) {
         scene.remove(riverMesh);
         riverMesh.geometry.dispose();
       }
-      const pts = [];
-      for (let rz = -155; rz <= 238; rz += 8) {
-        const rx = getRiverCenterX(rz);
-        const ry = Math.max(0.25, sampleCurrentHeight(rx, rz) + 1.35);
-        pts.push(new THREE.Vector3(rx, ry, rz));
+      if (quayMesh) {
+        scene.remove(quayMesh);
+        quayMesh.geometry.dispose();
       }
-      const riverCurve = new THREE.CatmullRomCurve3(pts);
-      const rGeo = new THREE.TubeGeometry(riverCurve, 120, 3.4, 8, false);
-      rGeo.scale(1, 0.22, 1);
+
+      // 1. Flat terrain-hugging flowing water ribbon (recessed cleanly inside canal banks)
+      const zStart = -154;
+      const zEnd = 240;
+      const lenSegs = 180;
+      const widthSegs = 4;
+      const rPos = [];
+      const rUv = [];
+      const rIdx = [];
+      for (let i = 0; i <= lenSegs; i++) {
+        const t = i / lenSegs;
+        const rz = zStart + t * (zEnd - zStart);
+        const rx = getRiverCenterX(rz);
+        const rxNext = getRiverCenterX(rz + 1.5);
+        const tx = (rxNext - rx) / 1.5;
+        const invL = 1 / Math.hypot(tx, 1);
+        const nx = invL;
+        const nz = -tx * invL;
+        const halfW = rz > 195 ? 4.8 : 3.5;
+        const bankH = sampleCurrentHeight(rx + nx * (halfW + 3.2), rz);
+        const bedH = sampleCurrentHeight(rx, rz);
+        const waterY = Math.max(0.35, Math.min(bankH - 0.35, bedH + 1.65));
+
+        for (let j = 0; j <= widthSegs; j++) {
+          const uW = j / widthSegs;
+          const off = (uW - 0.5) * 2.0 * halfW;
+          rPos.push(rx + nx * off, waterY, rz + nz * off);
+          rUv.push(t, uW);
+        }
+      }
+      const stride = widthSegs + 1;
+      for (let i = 0; i < lenSegs; i++) {
+        for (let j = 0; j < widthSegs; j++) {
+          const a = i * stride + j;
+          const b = a + stride;
+          rIdx.push(a, a + 1, b + 1, a, b + 1, b);
+        }
+      }
+      const rGeo = new THREE.BufferGeometry();
+      rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
+      rGeo.setAttribute('uv', new THREE.Float32BufferAttribute(rUv, 2));
+      rGeo.setIndex(rIdx);
+      rGeo.computeVertexNormals();
       riverMesh = new THREE.Mesh(rGeo, riverWaterMat);
+      riverMesh.receiveShadow = true;
       scene.add(riverMesh);
+
+      // 2. Continuous dressed-stone canal quay walls lining left & right embankments inside Paradis
+      const qGeos = [];
+      [-1, 1].forEach((side) => {
+        const qPos = [];
+        const qUv = [];
+        const qIdx = [];
+        const qSteps = 130;
+        for (let i = 0; i <= qSteps; i++) {
+          const t = i / qSteps;
+          const qz = -148 + t * (234 - -148);
+          const qx = getRiverCenterX(qz);
+          const qxNext = getRiverCenterX(qz + 1.5);
+          const tx = (qxNext - qx) / 1.5;
+          const invL = 1 / Math.hypot(tx, 1);
+          const nx = invL;
+          const nz = -tx * invL;
+          const bankOff = (qz > 195 ? 4.9 : 3.65) * side;
+          const outerOff = bankOff + 0.85 * side;
+          const bedY = Math.max(-0.5, sampleCurrentHeight(qx, qz) - 0.8);
+          const crestY = Math.max(2.1, sampleCurrentHeight(qx + nx * bankOff * 1.4, qz) + 0.65);
+
+          qPos.push(qx + nx * bankOff, bedY, qz + nz * bankOff);
+          qUv.push(t * 24, 0);
+          qPos.push(qx + nx * bankOff, crestY, qz + nz * bankOff);
+          qUv.push(t * 24, 1);
+          qPos.push(qx + nx * outerOff, crestY, qz + nz * outerOff);
+          qUv.push(t * 24, 0.7);
+        }
+        for (let i = 0; i < qSteps; i++) {
+          const b0 = i * 3;
+          const b1 = b0 + 3;
+          if (side > 0) {
+            qIdx.push(b0, b1, b1 + 1, b0, b1 + 1, b0 + 1);
+            qIdx.push(b0 + 1, b1 + 1, b1 + 2, b0 + 1, b1 + 2, b0 + 2);
+          } else {
+            qIdx.push(b0, b1 + 1, b1, b0, b0 + 1, b1 + 1);
+            qIdx.push(b0 + 1, b1 + 2, b1 + 1, b0 + 1, b0 + 2, b1 + 2);
+          }
+        }
+        const gSide = new THREE.BufferGeometry();
+        gSide.setAttribute('position', new THREE.Float32BufferAttribute(qPos, 3));
+        gSide.setAttribute('uv', new THREE.Float32BufferAttribute(qUv, 2));
+        gSide.setIndex(qIdx);
+        gSide.computeVertexNormals();
+        qGeos.push(gSide);
+      });
+      quayMesh = new THREE.Mesh(mergeGeometriesClean(qGeos), wallMat);
+      qGeos.forEach((g) => g.dispose());
+      quayMesh.castShadow = true;
+      quayMesh.receiveShadow = true;
+      scene.add(quayMesh);
     }
     rebuildRiverMesh();
 
     // --- THREE CONCENTRIC CRENELLATED STONE WALLS + BUTTRESSES + GATE BASTIONS ---
-    const wallMat = trackMat(createWallWeatheredMaterial(wallPBR, terrainUniforms));
     const wallTopMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xa29b8e,
@@ -576,8 +702,9 @@ export default function ParadisScene({
     );
 
     const crenelDummy = new THREE.Object3D();
-    let totalCrenels = 0;
-    let totalButtresses = 0;
+    const bastionSpecs = WALL_DISTRICTS.filter((d) => d.bastion);
+    let totalCrenels = bastionSpecs.length * 16;
+    let totalButtresses = bastionSpecs.length * 10;
     WALL_RINGS.forEach((ring) => {
       totalCrenels += Math.round((2 * Math.PI * ring.radius) / 5.5);
       totalButtresses += Math.round((2 * Math.PI * ring.radius) / 14);
@@ -702,6 +829,28 @@ export default function ParadisScene({
           buttressInst.setMatrixAt(btIdx++, crenelDummy.matrix);
         }
       });
+
+      // Add crenellated battlements & buttress piers around all 12 semicircular gate bastions
+      bastionSpecs.forEach((d) => {
+        const gh = Math.max(4.2, sampleCurrentHeight(d.x, d.z));
+        for (let i = 0; i < 16 && cIdx < totalCrenels; i++) {
+          const a = (i / 16) * Math.PI * 2;
+          crenelDummy.position.set(d.x + Math.cos(a) * 9.65, gh + WALL_HEIGHT + 0.55, d.z + Math.sin(a) * 9.65);
+          crenelDummy.rotation.set(0, -a + Math.PI / 2, 0);
+          crenelDummy.scale.set(0.95, 1, 1);
+          crenelDummy.updateMatrix();
+          crenelInst.setMatrixAt(cIdx++, crenelDummy.matrix);
+        }
+        for (let i = 0; i < 10 && btIdx < totalButtresses; i++) {
+          const a = (i / 10) * Math.PI * 2;
+          crenelDummy.position.set(d.x + Math.cos(a) * 10.25, gh + WALL_HEIGHT * 0.42, d.z + Math.sin(a) * 10.25);
+          crenelDummy.rotation.set(0, -a + Math.PI / 2, 0);
+          crenelDummy.scale.set(1.05, 0.96, 1.05);
+          crenelDummy.updateMatrix();
+          buttressInst.setMatrixAt(btIdx++, crenelDummy.matrix);
+        }
+      });
+
       crenelInst.count = cIdx;
       crenelInst.instanceMatrix.needsUpdate = true;
       buttressInst.count = btIdx;
@@ -792,44 +941,172 @@ export default function ParadisScene({
     registerGroundedProp(orvudScar, 0, -WALL_SINA_R - 4, 0.55);
     landmarksGroup.add(orvudScar);
 
-    // Mitras Royal Citadel + Translucent Glass Royal Dome
+    // Mitras Royal Citadel Palace Complex (Terraced Courtyard + Slate Mansard Wings + Colonnade Drum + Ribbed Glass Dome)
     const palaceGroup = new THREE.Group();
     registerGroundedProp(palaceGroup, 0, 0, -0.4);
     landmarksGroup.add(palaceGroup);
 
-    const innerRoyalWall = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(21, 21.5, 5.5, 48, 1, true)),
-      wallMat
+    const slateMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b4858, map: bldgPBR.roofTileMap, normalMap: roofPBR.normalMap, roughness: 0.58, metalness: 0.22, envMapIntensity: 0.45 }));
+    const goldTrimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd4a94e, roughness: 0.34, metalness: 0.82, envMapIntensity: 1.2 }));
+    const palaceStoneMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xe2dacb,
+        map: bldgPBR.churchMap,
+        normalMap: wallPBR.normalMap,
+        emissive: 0xffd088,
+        emissiveMap: bldgPBR.churchEmissiveMap,
+        emissiveIntensity: 0.48,
+        roughness: 0.78,
+        envMapIntensity: 0.42,
+      })
     );
-    innerRoyalWall.position.y = 2.75;
+
+    // Citadel terrace courtyard slab + perimeter wall + parapet crest + 4 cardinal palace gatehouses
+    const royalTerrace = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(20.8, 21.3, 1.4, 48)), wallTopMat);
+    royalTerrace.position.y = 0.7;
+    royalTerrace.receiveShadow = true;
+    palaceGroup.add(royalTerrace);
+
+    const innerRoyalWall = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(21, 21.5, 5.2, 48, 1, true)), wallMat);
+    innerRoyalWall.position.y = 2.6;
     innerRoyalWall.castShadow = true;
     innerRoyalWall.receiveShadow = true;
     palaceGroup.add(innerRoyalWall);
 
-    const royalKeep = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(12, 6.2, 10)), wallDetailInstMat);
-    royalKeep.position.y = 3.1;
-    royalKeep.castShadow = true;
-    royalKeep.receiveShadow = true;
-    palaceGroup.add(royalKeep);
+    const innerRoyalParapet = new THREE.Mesh(trackGeo(new THREE.RingGeometry(20.1, 21.3, 48)), wallTopMat);
+    innerRoyalParapet.rotation.x = -Math.PI / 2;
+    innerRoyalParapet.position.y = 5.2;
+    palaceGroup.add(innerRoyalParapet);
+
+    [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].forEach((ga) => {
+      const gateArch = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.6, 5.8, 2.2)), palaceStoneMat);
+      gateArch.position.set(Math.sin(ga) * 21.0, 2.9, Math.cos(ga) * 21.0);
+      gateArch.rotation.y = ga;
+      gateArch.castShadow = true;
+      palaceGroup.add(gateArch);
+      const gateCap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(2.6, 2.2, 4)), slateMat);
+      gateCap.position.set(Math.sin(ga) * 21.0, 6.8, Math.cos(ga) * 21.0);
+      gateCap.rotation.y = ga + Math.PI / 4;
+      gateCap.castShadow = true;
+      palaceGroup.add(gateCap);
+    });
+
+    // Main Cross-Shaped Imperial Palace Core + Steep Slate Mansard Roofs + Southern 4-Column Portico
+    const royalMainHall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(14.8, 4.8, 9.6)), palaceStoneMat);
+    royalMainHall.position.y = 3.4;
+    royalMainHall.castShadow = true;
+    royalMainHall.receiveShadow = true;
+    palaceGroup.add(royalMainHall);
+
+    const royalCrossHall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(9.6, 4.8, 14.8)), palaceStoneMat);
+    royalCrossHall.position.y = 3.4;
+    royalCrossHall.castShadow = true;
+    royalCrossHall.receiveShadow = true;
+    palaceGroup.add(royalCrossHall);
+
+    const roofMainCap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(8.8, 2.4, 4)), slateMat);
+    roofMainCap.rotation.y = Math.PI / 4;
+    roofMainCap.scale.set(1.28, 1.0, 0.85);
+    roofMainCap.position.y = 7.0;
+    roofMainCap.castShadow = true;
+    palaceGroup.add(roofMainCap);
+
+    const roofCrossCap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(8.8, 2.4, 4)), slateMat);
+    roofCrossCap.rotation.y = Math.PI / 4;
+    roofCrossCap.scale.set(0.85, 1.0, 1.28);
+    roofCrossCap.position.y = 7.0;
+    roofCrossCap.castShadow = true;
+    palaceGroup.add(roofCrossCap);
+
+    // Southern Ceremonial 4-Column Classical Pediment Portico (z = +7.9)
+    const porticoBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.8, 0.8, 2.2)), wallTopMat);
+    porticoBase.position.set(0, 1.4, 8.1);
+    palaceGroup.add(porticoBase);
+    [-2.4, -0.8, 0.8, 2.4].forEach((cx) => {
+      const col = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.28, 3.8, 8)), palaceStoneMat);
+      col.position.set(cx, 3.7, 8.6);
+      col.castShadow = true;
+      palaceGroup.add(col);
+    });
+    const porticoPediment = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(4.4, 1.8, 4)), slateMat);
+    porticoPediment.rotation.y = Math.PI / 4;
+    porticoPediment.scale.set(1.15, 1.0, 0.52);
+    porticoPediment.position.set(0, 6.4, 8.1);
+    palaceGroup.add(porticoPediment);
+
+    // Symmetrical East & West Palace Wing Pavilions with Hipped Slate Mansard Roofs & Corner Cupolas
+    [-11.2, 11.2].forEach((wx) => {
+      const wing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.6, 4.0, 13.8)), palaceStoneMat);
+      wing.position.set(wx, 3.0, 0);
+      wing.castShadow = true;
+      wing.receiveShadow = true;
+      palaceGroup.add(wing);
+
+      const wingRoof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(4.4, 2.2, 4)), slateMat);
+      wingRoof.rotation.y = Math.PI / 4;
+      wingRoof.scale.set(0.78, 1.0, 2.15);
+      wingRoof.position.set(wx, 6.1, 0);
+      wingRoof.castShadow = true;
+      palaceGroup.add(wingRoof);
+
+      [-5.8, 5.8].forEach((pz) => {
+        const pavRoof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(1.75, 2.4, 6)), slateMat);
+        pavRoof.position.set(wx, 6.4, pz);
+        pavRoof.castShadow = true;
+        palaceGroup.add(pavRoof);
+        const pavFinial = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.28, 6, 6)), goldTrimMat);
+        pavFinial.position.set(wx, 7.65, pz);
+        palaceGroup.add(pavFinial);
+      });
+    });
+
+    // Colonnaded Stone Tambour Drum Supporting the Ribbed Royal Glass Dome + Golden Cupola Lantern
+    const domeDrum = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(5.5, 5.9, 2.6, 16)), palaceStoneMat);
+    domeDrum.position.y = 7.1;
+    domeDrum.castShadow = true;
+    palaceGroup.add(domeDrum);
+
+    const drumCornice = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(6.1, 5.8, 0.45, 16)), goldTrimMat);
+    drumCornice.position.y = 8.45;
+    palaceGroup.add(drumCornice);
+
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const dCol = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.20, 0.23, 2.4, 6)), palaceStoneMat);
+      dCol.position.set(Math.cos(a) * 5.85, 7.1, Math.sin(a) * 5.85);
+      palaceGroup.add(dCol);
+    }
 
     const glassDomeMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xaad8f5,
         roughness: 0.14,
-        metalness: 0.15,
+        metalness: 0.18,
         transparent: true,
-        opacity: 0.72,
-        envMapIntensity: 1.45,
+        opacity: 0.76,
+        envMapIntensity: 1.65,
       })
     );
     const royalGlassDome = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(5.6, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2)),
+      trackGeo(new THREE.SphereGeometry(5.45, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2)),
       glassDomeMat
     );
-    royalGlassDome.position.y = 6.2;
+    royalGlassDome.position.y = 8.6;
     palaceGroup.add(royalGlassDome);
 
-    const slateMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b4858, roughness: 0.55, metalness: 0.25 }));
+    // 8 Curved Gilded Bronze Dome Ribs framing the Royal Glass Conservatory + Lantern Cupola
+    for (let i = 0; i < 4; i++) {
+      const rib = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(5.48, 0.13, 6, 22, Math.PI)), goldTrimMat);
+      rib.rotation.y = (i * Math.PI) / 4;
+      rib.position.y = 8.6;
+      palaceGroup.add(rib);
+    }
+    const cupolaBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.15, 1.35, 1.4, 8)), palaceStoneMat);
+    cupolaBase.position.y = 14.3;
+    palaceGroup.add(cupolaBase);
+    const cupolaDome = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(1.35, 2.1, 8)), goldTrimMat);
+    cupolaDome.position.y = 15.95;
+    palaceGroup.add(cupolaDome);
 
     // Yeager House, Utgard Keep, Historia's Farm, Scout HQ, Chapel, Southern Cliff Port
     const yeagerHouse = new THREE.Mesh(
@@ -851,7 +1128,13 @@ export default function ParadisScene({
     utgardKeep.castShadow = true;
     utgardKeep.receiveShadow = true;
     registerGroundedProp(utgardKeep, -78, 114, 5.0);
-    landmarksGroup.add(utgardKeep);
+    const utgardCrown = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.6, 4.6, 1.4, 16)), wallDetailInstMat);
+    utgardCrown.castShadow = true;
+    registerGroundedProp(utgardCrown, -78, 114, 10.5);
+    const utgardBailey = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(8.5, 9.0, 2.8, 18, 1, true)), wallMat);
+    utgardBailey.castShadow = true;
+    registerGroundedProp(utgardBailey, -78, 114, 1.4);
+    landmarksGroup.add(utgardKeep, utgardCrown, utgardBailey);
 
     const manorBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.5, 3.0, 4.0)), wallDetailInstMat);
     manorBody.castShadow = true;
@@ -872,15 +1155,48 @@ export default function ParadisScene({
     scoutRoof.rotation.y = Math.PI / 4;
     scoutRoof.castShadow = true;
     registerGroundedProp(scoutRoof, -45, 88, 6.3);
-    landmarksGroup.add(scoutKeep, scoutRoof);
+    const scoutYard = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(8.2, 8.6, 2.4, 4, 1, true)), wallMat);
+    scoutYard.rotation.y = Math.PI / 4;
+    scoutYard.castShadow = true;
+    registerGroundedProp(scoutYard, -45, 88, 1.1);
+    landmarksGroup.add(scoutKeep, scoutRoof, scoutYard);
 
-    const chapelSanctuary = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(4.2, 4.5, 3.2, 12)),
-      wallDetailInstMat
+    const churchHeroMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd8cfc0,
+        map: bldgPBR.churchMap,
+        normalMap: wallPBR.normalMap,
+        emissive: 0xffc870,
+        emissiveMap: bldgPBR.churchEmissiveMap,
+        emissiveIntensity: 0.72,
+        roughness: 0.84,
+        envMapIntensity: 0.36,
+      })
     );
-    chapelSanctuary.castShadow = true;
-    registerGroundedProp(chapelSanctuary, -14, -28, 1.5);
-    landmarksGroup.add(chapelSanctuary);
+
+    const archGeos = createArchitectureArchetypeGeos();
+    Object.values(archGeos).forEach((g) => trackGeo(g));
+
+    // Reiss Estate Gothic Chapel (-14, -28) & Mitras Grand Cathedral (22, -22)
+    [
+      { x: -14, z: -28, sc: 2.15, h: 4.2, rotY: 0.25 },
+      { x: 22, z: -22, sc: 2.55, h: 5.0, rotY: -0.65 },
+    ].forEach((cat) => {
+      const cBody = new THREE.Mesh(archGeos.churchWallGeo, churchHeroMat);
+      cBody.scale.set(cat.sc, cat.h, cat.sc);
+      cBody.rotation.y = cat.rotY;
+      cBody.castShadow = true;
+      cBody.receiveShadow = true;
+      registerGroundedProp(cBody, cat.x, cat.z, -0.35);
+
+      const cRoof = new THREE.Mesh(archGeos.churchRoofGeo, slateMat);
+      cRoof.scale.set(cat.sc * 1.04, cat.h * 0.98, cat.sc * 1.04);
+      cRoof.rotation.y = cat.rotY;
+      cRoof.castShadow = true;
+      cRoof.receiveShadow = true;
+      registerGroundedProp(cRoof, cat.x, cat.z, cat.h - 0.35);
+      landmarksGroup.add(cBody, cRoof);
+    });
 
     const pierBase = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(7.0, 5.5, 16)),
@@ -891,74 +1207,299 @@ export default function ParadisScene({
     registerGroundedProp(pierBase, 0, 238, 1.0);
     landmarksGroup.add(pierBase);
 
-    // Bridges
-    [-12, 126, 160].forEach((bz) => {
+    // Paradis Southern Harbor wooden finger docks & coastal beacon lighthouse
+    [-6.5, 6.5].forEach((dx) => {
+      const dock = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(2.6, 1.2, 14.0)),
+        trackMat(new THREE.MeshStandardMaterial({ color: 0x5c422c, normalMap: wallPBR.normalMap, roughness: 0.90 }))
+      );
+      dock.castShadow = true;
+      dock.receiveShadow = true;
+      registerGroundedProp(dock, dx, 241, 0.8);
+      landmarksGroup.add(dock);
+    });
+    const lhTower = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.1, 1.65, 8.2, 10)), churchHeroMat);
+    lhTower.castShadow = true;
+    registerGroundedProp(lhTower, 12.5, 240, 4.0);
+    const lhBeacon = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.95, 10, 10)),
+      trackMat(new THREE.MeshBasicMaterial({ color: 0xffd27a }))
+    );
+    registerGroundedProp(lhBeacon, 12.5, 240, 8.6);
+    const lhCap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(1.4, 1.6, 10)), slateMat);
+    lhCap.castShadow = true;
+    registerGroundedProp(lhCap, 12.5, 240, 9.8);
+    landmarksGroup.add(lhTower, lhBeacon, lhCap);
+
+    // Arched Stone Canal Bridges with parapet walls across Mitras Eastern Canal, Trost & Outer Highways
+    [-42, 0, 44, 101, 139, 196].forEach((bz) => {
       const bx = getRiverCenterX(bz);
-      const bridgeDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(15, 1.6, 4.8)), wallDetailInstMat);
+      const bParts = [];
+      const deck = new THREE.BoxGeometry(13.5, 1.4, 4.6);
+      const pN = new THREE.BoxGeometry(13.5, 1.0, 0.45);
+      pN.translate(0, 1.0, 2.05);
+      const pS = new THREE.BoxGeometry(13.5, 1.0, 0.45);
+      pS.translate(0, 1.0, -2.05);
+      bParts.push(deck, pN, pS);
+      const bridgeDeck = new THREE.Mesh(trackGeo(mergeGeometriesClean(bParts)), wallDetailInstMat);
       bridgeDeck.castShadow = true;
       bridgeDeck.receiveShadow = true;
-      registerGroundedProp(bridgeDeck, bx, bz, 3.1);
+      registerGroundedProp(bridgeDeck, bx, bz, 3.2);
       landmarksGroup.add(bridgeDeck);
     });
 
-    // --- GPU-INSTANCED URBAN DISTRICTS + MITRAS CHERRY BLOSSOM TREES ---
+    // Architectural Water-Gate Sluice Portals & Iron Portcullis Arches where river pierces Wall Sina, Rose & Maria
+    const tunnelDarkMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x0b0c10 }));
+    const portcullisMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x262a30, roughness: 0.45, metalness: 0.82 }));
+    [-WALL_SINA_R, -(WALL_SINA_R + 9.5), WALL_SINA_R, WALL_SINA_R + 9.5, WALL_ROSE_R, WALL_ROSE_R + 9.5, WALL_MARIA_R, WALL_MARIA_R + 9.5].forEach((wz) => {
+      const wx = getRiverCenterX(wz);
+      const wgGroup = new THREE.Group();
+      const voidBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.4, 6.2, 4.2)), tunnelDarkMat);
+      voidBox.position.y = 3.1;
+      wgGroup.add(voidBox);
+
+      [-3.8, 3.8].forEach((px) => {
+        const pier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.8, 9.2, 4.8)), wallMat);
+        pier.position.set(px, 4.6, 0);
+        pier.castShadow = true;
+        pier.receiveShadow = true;
+        wgGroup.add(pier);
+      });
+
+      const lintel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(9.4, 2.2, 4.8)), wallDetailInstMat);
+      lintel.position.y = 7.4;
+      lintel.castShadow = true;
+      wgGroup.add(lintel);
+
+      // Iron water-gate portcullis grill
+      for (let b = -2.2; b <= 2.21; b += 1.1) {
+        const bar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 3.8, 5)), portcullisMat);
+        bar.position.set(b, 4.2, 0);
+        wgGroup.add(bar);
+      }
+
+      registerGroundedProp(wgGroup, wx, wz, 0.2);
+      landmarksGroup.add(wgGroup);
+    });
+
+    // --- SHAPE-GRAMMAR PROCEDURAL ARCHITECTURE + SDF URBAN DISTRICTS + WORLD DRESSING ---
     const citiesGroup = new THREE.Group();
     scene.add(citiesGroup);
 
-    const totalHouses = WALL_DISTRICTS.reduce((acc, d) => acc + Math.round(d.houses * preset.houseScale), 0);
-    const houseBodyGeo = trackGeo(new THREE.BoxGeometry(1.3, 1, 1.3));
-    houseBodyGeo.translate(0, 0.5, 0);
     const houseBodyMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        normalMap: wallPBR.normalMap,
-        roughness: 0.86,
-        envMapIntensity: 0.28,
+        map: bldgPBR.facadeMap,
+        normalMap: bldgPBR.facadeNormalMap,
+        roughnessMap: bldgPBR.facadeRoughnessMap,
+        emissive: 0xffd28a,
+        emissiveMap: bldgPBR.facadeEmissiveMap,
+        emissiveIntensity: 0.44,
+        roughness: 0.88,
+        envMapIntensity: 0.32,
       })
     );
-    const houseBodyInst = new THREE.InstancedMesh(houseBodyGeo, houseBodyMat, totalHouses);
-    houseBodyInst.castShadow = true;
-    houseBodyInst.receiveShadow = true;
-
-    const roofGeo = trackGeo(new THREE.ConeGeometry(1.15, 0.92, 4));
-    roofGeo.rotateY(Math.PI / 4);
-    roofGeo.translate(0, 0.46, 0);
+    const churchBodyMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: bldgPBR.churchMap,
+        normalMap: wallPBR.normalMap,
+        emissive: 0xffcb78,
+        emissiveMap: bldgPBR.churchEmissiveMap,
+        emissiveIntensity: 0.62,
+        roughness: 0.86,
+        envMapIntensity: 0.36,
+      })
+    );
     const houseRoofMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
+        map: bldgPBR.roofTileMap,
         normalMap: roofPBR.normalMap,
         roughnessMap: roofPBR.roughnessMap,
         roughness: 0.78,
         metalness: 0.05,
-        envMapIntensity: 0.28,
+        envMapIntensity: 0.36,
       })
     );
-    const houseRoofInst = new THREE.InstancedMesh(roofGeo, houseRoofMat, totalHouses);
-    houseRoofInst.castShadow = true;
-    houseRoofInst.receiveShadow = true;
 
-    const buildingLayouts = [];
+    const archLayouts = generateShapeGrammarCityLayouts(sampleCurrentHeight, preset, rng);
+    const dressLayouts = generateWorldDressingLayouts(sampleCurrentHeight, preset, rng);
+
+    const makeInstPair = (wallG, roofG, count, bodyMatOverride = houseBodyMat) => {
+      const safeCount = Math.max(1, count);
+      const bodyInst = new THREE.InstancedMesh(wallG, bodyMatOverride, safeCount);
+      bodyInst.castShadow = true;
+      bodyInst.receiveShadow = true;
+      bodyInst.count = count;
+      const roofInst = new THREE.InstancedMesh(roofG, houseRoofMat, safeCount);
+      roofInst.castShadow = true;
+      roofInst.receiveShadow = true;
+      roofInst.count = count;
+      citiesGroup.add(bodyInst, roofInst);
+      return { bodyInst, roofInst };
+    };
+
+    const townInsts = makeInstPair(archGeos.townhouseWallGeo, archGeos.townhouseRoofGeo, archLayouts.townhouses.length);
+    const manorInsts = makeInstPair(archGeos.manorWallGeo, archGeos.manorRoofGeo, archLayouts.manors.length);
+    const towerInsts = makeInstPair(archGeos.towerWallGeo, archGeos.towerRoofGeo, archLayouts.watchtowers.length, churchBodyMat);
+    const farmInsts = makeInstPair(archGeos.farmWallGeo, archGeos.farmRoofGeo, archLayouts.farmsteads.length);
+    const churchInsts = makeInstPair(archGeos.churchWallGeo, archGeos.churchRoofGeo, archLayouts.churches.length, churchBodyMat);
+    const gableInsts = makeInstPair(archGeos.gableWallGeo, archGeos.gableRoofGeo, archLayouts.gableShops.length);
+    const villaInsts = makeInstPair(archGeos.villaWallGeo, archGeos.villaRoofGeo, archLayouts.outerVillas.length);
+
+    // World Dressing Instanced Props: Wall Hoisting Cranes, Farmland Windmills, Supply Wagons & Hay Bales
+    const woodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4b32, normalMap: wallPBR.normalMap, roughness: 0.90 }));
+    const canvasMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd6cbb8, roughness: 0.88 }));
+    const hayMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc29b45, roughness: 0.96 }));
+
+    // Hoisting Crane geometry (mast + angled boom + pulley weight)
+    const crMast = new THREE.BoxGeometry(0.45, 3.6, 0.45);
+    crMast.translate(0, 1.8, 0);
+    const crBoom = new THREE.BoxGeometry(0.32, 0.32, 3.4);
+    crBoom.rotateX(-0.35);
+    crBoom.translate(0, 3.4, 1.1);
+    const crCable = new THREE.CylinderGeometry(0.06, 0.06, 2.2, 5);
+    crCable.translate(0, 2.5, 2.45);
+    const craneGeo = trackGeo(mergeGeometriesClean([crMast, crBoom, crCable]));
+    const craneInst = new THREE.InstancedMesh(craneGeo, woodMat, Math.max(1, dressLayouts.cranes.length));
+    craneInst.castShadow = true;
+    craneInst.count = dressLayouts.cranes.length;
+    citiesGroup.add(craneInst);
+
+    // Agricultural Windmill geometry (tapered stone tower + 4 cross sails)
+    const wmTower = new THREE.CylinderGeometry(0.9, 1.45, 3.8, 8);
+    wmTower.translate(0, 1.9, 0);
+    const wmCap = new THREE.ConeGeometry(1.1, 1.3, 8);
+    wmCap.translate(0, 4.4, 0);
+    const wmSailA = new THREE.BoxGeometry(4.4, 0.38, 0.14);
+    wmSailA.translate(0, 3.2, 1.15);
+    const wmSailB = new THREE.BoxGeometry(0.38, 4.4, 0.14);
+    wmSailB.translate(0, 3.2, 1.15);
+    const windmillGeo = trackGeo(mergeGeometriesClean([wmTower, wmCap, wmSailA, wmSailB]));
+    const windmillInst = new THREE.InstancedMesh(windmillGeo, canvasMat, Math.max(1, dressLayouts.windmills.length));
+    windmillInst.castShadow = true;
+    windmillInst.receiveShadow = true;
+    windmillInst.count = dressLayouts.windmills.length;
+    citiesGroup.add(windmillInst);
+
+    // Covered Supply Wagon geometry
+    const wgBed = new THREE.BoxGeometry(1.05, 0.55, 2.1);
+    wgBed.translate(0, 0.45, 0);
+    const wgCanopy = new THREE.CylinderGeometry(0.55, 0.55, 1.9, 8, 1, false, 0, Math.PI);
+    wgCanopy.rotateZ(Math.PI / 2);
+    wgCanopy.rotateY(Math.PI / 2);
+    wgCanopy.translate(0, 0.72, 0);
+    const wagonGeo = trackGeo(mergeGeometriesClean([wgBed, wgCanopy]));
+    const wagonInst = new THREE.InstancedMesh(wagonGeo, canvasMat, Math.max(1, dressLayouts.wagons.length));
+    wagonInst.castShadow = true;
+    wagonInst.count = dressLayouts.wagons.length;
+    citiesGroup.add(wagonInst);
+
+    // Harvest Hay Bales
+    const baleGeo = trackGeo(new THREE.CylinderGeometry(0.55, 0.55, 0.85, 8));
+    baleGeo.rotateZ(Math.PI / 2);
+    baleGeo.translate(0, 0.45, 0);
+    const hayBaleInst = new THREE.InstancedMesh(baleGeo, hayMat, Math.max(1, dressLayouts.hayBales.length));
+    hayBaleInst.castShadow = true;
+    hayBaleInst.count = dressLayouts.hayBales.length;
+    citiesGroup.add(hayBaleInst);
+
+    // Wrought-iron Roadside Streetlamps (post + arm + lantern cage)
+    const ironMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.52, metalness: 0.72 }));
+    const slPost = new THREE.CylinderGeometry(0.07, 0.11, 2.2, 6);
+    slPost.translate(0, 1.1, 0);
+    const slArm = new THREE.BoxGeometry(0.07, 0.07, 0.52);
+    slArm.translate(0, 2.15, 0.22);
+    const slHead = new THREE.BoxGeometry(0.22, 0.28, 0.22);
+    slHead.translate(0, 1.98, 0.42);
+    const streetLampGeo = trackGeo(mergeGeometriesClean([slPost, slArm, slHead]));
+    const streetLampInst = new THREE.InstancedMesh(streetLampGeo, ironMat, Math.max(1, dressLayouts.streetLamps.length));
+    streetLampInst.castShadow = true;
+    streetLampInst.count = dressLayouts.streetLamps.length;
+    citiesGroup.add(streetLampInst);
+
+    // Striped Canvas Market Stalls (legs + counter + sloped canopy)
+    const stallMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc97f50, roughness: 0.84 }));
+    const stCounter = new THREE.BoxGeometry(1.3, 0.55, 0.8);
+    stCounter.translate(0, 0.28, 0);
+    const stPostL = new THREE.BoxGeometry(0.09, 1.15, 0.09);
+    stPostL.translate(-0.56, 0.58, 0.34);
+    const stPostR = new THREE.BoxGeometry(0.09, 1.15, 0.09);
+    stPostR.translate(0.56, 0.58, 0.34);
+    const stAwning = new THREE.BoxGeometry(1.45, 0.10, 1.15);
+    stAwning.rotateX(0.24);
+    stAwning.translate(0, 1.15, 0);
+    const stallGeo = trackGeo(mergeGeometriesClean([stCounter, stPostL, stPostR, stAwning]));
+    const marketStallInst = new THREE.InstancedMesh(stallGeo, stallMat, Math.max(1, dressLayouts.marketStalls.length));
+    marketStallInst.castShadow = true;
+    marketStallInst.count = dressLayouts.marketStalls.length;
+    citiesGroup.add(marketStallInst);
+
+    // Wooden Barrel & Supply Crate Clusters
+    const brCaskA = new THREE.CylinderGeometry(0.22, 0.24, 0.52, 8);
+    brCaskA.translate(-0.22, 0.26, 0);
+    const brCaskB = new THREE.CylinderGeometry(0.20, 0.22, 0.48, 8);
+    brCaskB.translate(0.22, 0.24, 0.18);
+    const brCrate = new THREE.BoxGeometry(0.46, 0.42, 0.46);
+    brCrate.translate(0.18, 0.21, -0.26);
+    const barrelGeo = trackGeo(mergeGeometriesClean([brCaskA, brCaskB, brCrate]));
+    const barrelInst = new THREE.InstancedMesh(barrelGeo, woodMat, Math.max(1, dressLayouts.barrels.length));
+    barrelInst.castShadow = true;
+    barrelInst.count = dressLayouts.barrels.length;
+    citiesGroup.add(barrelInst);
+
+    // Roadside Timber Post-and-Rail Fences
+    const fnPostA = new THREE.BoxGeometry(0.10, 0.68, 0.10);
+    fnPostA.translate(0, 0.34, -0.95);
+    const fnPostB = new THREE.BoxGeometry(0.10, 0.68, 0.10);
+    fnPostB.translate(0, 0.34, 0.95);
+    const fnRailTop = new THREE.BoxGeometry(0.08, 0.08, 2.2);
+    fnRailTop.translate(0, 0.56, 0);
+    const fnRailLow = new THREE.BoxGeometry(0.08, 0.08, 2.2);
+    fnRailLow.translate(0, 0.30, 0);
+    const fenceGeo = trackGeo(mergeGeometriesClean([fnPostA, fnPostB, fnRailTop, fnRailLow]));
+    const fenceInst = new THREE.InstancedMesh(fenceGeo, woodMat, Math.max(1, dressLayouts.fences.length));
+    fenceInst.castShadow = true;
+    fenceInst.count = dressLayouts.fences.length;
+    citiesGroup.add(fenceInst);
+
+    // Imperial Granite Crossroads Milestones
+    const milestoneGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.30, 1.05, 6));
+    milestoneGeo.translate(0, 0.52, 0);
+    const milestoneInst = new THREE.InstancedMesh(milestoneGeo, wallDetailInstMat, Math.max(1, dressLayouts.milestones.length));
+    milestoneInst.castShadow = true;
+    milestoneInst.count = dressLayouts.milestones.length;
+    citiesGroup.add(milestoneInst);
+
+    // River Canal Barges (animated gliding along Paradis canal inside populate/animate)
+    const riverBoats = [];
+    const boatHullGeo = trackGeo(new THREE.BoxGeometry(1.4, 0.75, 4.4));
+    const boatCargoGeo = trackGeo(new THREE.BoxGeometry(0.95, 0.65, 2.2));
+    boatCargoGeo.translate(0, 0.6, 0);
+    const bargeGeo = trackGeo(mergeGeometriesClean([boatHullGeo, boatCargoGeo]));
+    [-42, 48, 138, 184].forEach((startZ, idx) => {
+      const barge = new THREE.Mesh(bargeGeo, woodMat);
+      barge.castShadow = true;
+      scene.add(barge);
+      riverBoats.push({ mesh: barge, z: startZ, dir: idx % 2 === 0 ? 1 : -1, speed: 1.6 + idx * 0.35 });
+    });
+
+    const buildingLayouts = [
+      ...archLayouts.townhouses,
+      ...archLayouts.manors,
+      ...archLayouts.watchtowers,
+      ...archLayouts.farmsteads,
+      ...archLayouts.churches,
+      ...archLayouts.gableShops,
+      ...archLayouts.outerVillas,
+    ];
     const terracottaCol = new THREE.Color(0x963b22);
     const slateCol = new THREE.Color(0x364354);
+    const copperCol = new THREE.Color(0x3e544d);
     const stuccoA = new THREE.Color(0xc2b6a2);
     const stuccoB = new THREE.Color(0xa99e8b);
-
-    WALL_DISTRICTS.forEach((spec) => {
-      const cnt = Math.round(spec.houses * preset.houseScale);
-      for (let i = 0; i < cnt; i++) {
-        const ang = rng() * Math.PI * 2;
-        const r = (spec.id === 'mitras' ? 6.0 : 2.6) + Math.sqrt(rng()) * spec.radius;
-        const bx = spec.x + Math.cos(ang) * r;
-        const bz = spec.z + Math.sin(ang) * r;
-        const sx = 0.8 + rng() * 0.65;
-        const sz = 0.8 + rng() * 0.65;
-        const h = (spec.id === 'mitras' ? 1.4 : 1.0) + rng() * 2.4;
-        const rh = 0.8 + rng() * 0.5;
-        const rotY = rng() * Math.PI;
-        const isTerracotta = rng() < 0.74;
-        buildingLayouts.push({ bx, bz, sx, sz, h, rh, rotY, isTerracotta, warmWall: rng() > 0.45 });
-      }
-    });
+    const stoneCol = new THREE.Color(0x9a9386);
 
     // Cherry Blossom Trees framing Mitras Royal Palace inside Wall Sina
     const blossomCount = Math.round(48 * preset.treeScale);
@@ -995,7 +1536,7 @@ export default function ParadisScene({
       const rad = 14 + rng() * 14;
       blossomLayouts.push({ x: Math.cos(ang) * rad, z: Math.sin(ang) * rad, sc: 0.85 + rng() * 0.45 });
     }
-    citiesGroup.add(houseBodyInst, houseRoofInst, blossomTrunkInst, blossomCrownInst);
+    citiesGroup.add(blossomTrunkInst, blossomCrownInst);
 
     // Warm Town Lanterns
     const lanternCount = Math.round(320 * preset.houseScale);
@@ -1003,7 +1544,7 @@ export default function ParadisScene({
     for (let i = 0; i < lanternCount && buildingLayouts.length > 0; i++) {
       const b = buildingLayouts[Math.floor((i / lanternCount) * buildingLayouts.length)];
       lanternPos[i * 3] = b.bx;
-      lanternPos[i * 3 + 1] = sampleCurrentHeight(b.bx, b.bz) + b.h + 0.5;
+      lanternPos[i * 3 + 1] = sampleCurrentHeight(b.bx, b.bz) + b.sy + 0.5;
       lanternPos[i * 3 + 2] = b.bz;
     }
     const lanternGeo = trackGeo(new THREE.BufferGeometry());
@@ -1078,7 +1619,7 @@ export default function ParadisScene({
       giantLayouts.push({ tx, tz, th, rot: rng() * Math.PI * 2, shade: rng() });
     }
 
-    // Conifer/Pine forests clipped outside walls, rivers, urban zones, and farm plots
+    // Conifer/Pine forests + Roadside/Farmland Hedgerow Oaks + Woodland Understory (strict SDF clearance)
     const pineLayouts = [];
     pineZones.forEach((pz) => {
       for (let i = 0; i < pz.count; i++) {
@@ -1086,20 +1627,56 @@ export default function ParadisScene({
         const rad = Math.sqrt(rng()) * pz.radius;
         const tx = pz.x + Math.cos(ang) * rad;
         const tz = pz.z + Math.sin(ang) * rad;
-        const rCenter = Math.hypot(tx, tz);
-        const nearWall = Math.min(
-          Math.abs(rCenter - WALL_MARIA_R),
-          Math.abs(rCenter - WALL_ROSE_R),
-          Math.abs(rCenter - WALL_SINA_R)
-        );
-        const nearRiver = Math.abs(tx - getRiverCenterX(tz));
-        const inFarmRing = rCenter > 81 && rCenter < 154;
-        if (nearWall < 7.5 || nearRiver < 11 || inFarmRing) continue;
+        if (!canPlaceFoliage(tx, tz)) continue;
         const hEst = sampleParadisBaseHeight(tx, tz);
-        if (hEst < 1.2 || hEst > 34) continue;
+        if (hEst < 1.2 || hEst > 35) continue;
         pineLayouts.push({ tx, tz, th: 3.4 + rng() * 4.2, rot: rng() * Math.PI * 2, shade: rng() });
       }
     });
+
+    // Agricultural hedgerow oaks & riverbank deciduous trees lining surveyed polar parcel borders & riverbanks
+    const hedgeLayouts = [];
+    const hedgeTarget = Math.round(440 * preset.treeScale);
+    const thetaStep = Math.PI / 14.0;
+    const radStep = 1.0 / 0.082;
+    for (let i = 0; i < hedgeTarget * 3 && hedgeLayouts.length < hedgeTarget; i++) {
+      let hx;
+      let hz;
+      if (i % 5 === 0) {
+        // Riverbank riparian oak corridor from Mitras to Shiganshina
+        hz = -55 + rng() * 255;
+        hx = getRiverCenterX(hz) + (rng() < 0.5 ? -5.8 : 5.8) + (rng() - 0.5) * 1.8;
+      } else {
+        // Snap strictly onto polar-aligned agricultural parcel border seams between Wall Sina and Wall Maria
+        const ang = rng() * Math.PI * 2;
+        const rad = WALL_SINA_R + 7.5 + rng() * (WALL_MARIA_R - WALL_SINA_R - 14.5);
+        if (rng() < 0.55) {
+          const snappedR = Math.round(rad / radStep) * radStep + (rng() - 0.5) * 0.5;
+          hx = Math.cos(ang) * snappedR;
+          hz = Math.sin(ang) * snappedR;
+        } else {
+          const snappedA = Math.round(ang / thetaStep) * thetaStep + (rng() - 0.5) * 0.01;
+          hx = Math.cos(snappedA) * rad;
+          hz = Math.sin(snappedA) * rad;
+        }
+      }
+      if (!canPlaceFoliage(hx, hz, { allowHedgerow: true })) continue;
+      if (sdfRiver(hx, hz) < 1.6) continue;
+      const hEst = sampleParadisBaseHeight(hx, hz);
+      if (hEst < 1.8 || hEst > 18) continue;
+      hedgeLayouts.push({ tx: hx, tz: hz, sc: 0.72 + rng() * 0.65, rot: rng() * Math.PI * 2, shade: rng() });
+    }
+    const hedgeTotal = Math.max(1, hedgeLayouts.length);
+    const hedgeTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.24, 1, 5));
+    hedgeTrunkGeo.translate(0, 0.5, 0);
+    const hedgeCrownGeo = trackGeo(buildAlphaCanopyCardGeo(2.4, 1.55, false));
+    const hedgeTrunksInst = new THREE.InstancedMesh(hedgeTrunkGeo, giantTrunkMat, hedgeTotal);
+    const hedgeCrownsInst = new THREE.InstancedMesh(hedgeCrownGeo, giantCrownMat, hedgeTotal);
+    hedgeCrownsInst.castShadow = true;
+    hedgeCrownsInst.receiveShadow = true;
+    hedgeCrownsInst.customDepthMaterial = giantCrownsInst.customDepthMaterial;
+    hedgeTrunksInst.count = hedgeLayouts.length;
+    hedgeCrownsInst.count = hedgeLayouts.length;
 
     const pineTotal = Math.max(1, pineLayouts.length);
     const pineTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.28, 1, 5));
@@ -1127,10 +1704,10 @@ export default function ParadisScene({
         alphaTest: 0.40,
       })
     );
-    mountainsGroup.add(giantTrunksInst, giantCrownsInst, pineTrunksInst, pineCrownsInst);
+    mountainsGroup.add(giantTrunksInst, giantCrownsInst, pineTrunksInst, pineCrownsInst, hedgeTrunksInst, hedgeCrownsInst);
 
-    // Coastal Basalt Rocks
-    const rockCount = Math.round(130 * preset.treeScale);
+    // Coastal Basalt + Alpine Foothill Scree Boulders
+    const rockCount = Math.round(210 * preset.treeScale);
     const rockInst = new THREE.InstancedMesh(
       trackGeo(new THREE.DodecahedronGeometry(2.0, 0)),
       trackMat(new THREE.MeshStandardMaterial({ color: 0x484b52, normalMap: wallPBR.normalMap, roughness: 0.92 })),
@@ -1139,19 +1716,37 @@ export default function ParadisScene({
     rockInst.castShadow = true;
     const rockLayouts = [];
     for (let i = 0; i < rockCount; i++) {
-      const a = (i / rockCount) * Math.PI * 2 + rng() * 0.15;
-      const rad = 228 + rng() * 32;
-      rockLayouts.push({
-        rx: Math.cos(a) * rad,
-        rz: Math.sin(a) * rad,
-        rotX: rng() * 3,
-        rotY: rng() * 3,
-        rotZ: rng() * 3,
-        sx: 0.7 + rng() * 1.5,
-        sy: 0.5 + rng() * 1.3,
-        sz: 0.7 + rng() * 1.5,
-      });
+      if (i < rockCount * 0.62) {
+        const a = (i / (rockCount * 0.62)) * Math.PI * 2 + rng() * 0.15;
+        const rad = 228 + rng() * 32;
+        rockLayouts.push({
+          rx: Math.cos(a) * rad,
+          rz: Math.sin(a) * rad,
+          rotX: rng() * 3,
+          rotY: rng() * 3,
+          rotZ: rng() * 3,
+          sx: 0.7 + rng() * 1.5,
+          sy: 0.5 + rng() * 1.3,
+          sz: 0.7 + rng() * 1.5,
+        });
+      } else {
+        // Northern mountain talus & foothill boulders
+        const rx = (rng() - 0.5) * 320;
+        const rz = -115 - rng() * 115;
+        if (sdfWallMasonry(rx, rz) < 4) continue;
+        rockLayouts.push({
+          rx,
+          rz,
+          rotX: rng() * 3,
+          rotY: rng() * 3,
+          rotZ: rng() * 3,
+          sx: 0.6 + rng() * 1.6,
+          sy: 0.45 + rng() * 1.2,
+          sz: 0.6 + rng() * 1.6,
+        });
+      }
     }
+    rockInst.count = rockLayouts.length;
     scene.add(rockInst);
 
     // Chunked matrix population across animation frames to keep mount silky smooth
@@ -1162,35 +1757,45 @@ export default function ParadisScene({
     const greenC = new THREE.Color(0xa6cca4);
     const pineColA = new THREE.Color(0xb8dab8);
     const pineColB = new THREE.Color(0xd2ecd0);
+    const hedgeColA = new THREE.Color(0x9fc48d);
+    const hedgeColB = new THREE.Color(0xb8d49a);
     const popColor = new THREE.Color();
 
     function populateGroundedInstances(chunked = true) {
       let bCursor = 0;
       let pCursor = 0;
-      let gCursor = 0;
 
-      const applyHousesSlice = (start, end) => {
-        for (let i = start; i < end && i < buildingLayouts.length; i++) {
-          const b = buildingLayouts[i];
+      const applyArchSet = (list, instPair, start = 0, end = list.length) => {
+        for (let i = start; i < end && i < list.length; i++) {
+          const b = list[i];
           const by = sampleCurrentHeight(b.bx, b.bz);
           popDummy.position.set(b.bx, by - 0.35, b.bz);
           popDummy.rotation.set(0, b.rotY, 0);
-          popDummy.scale.set(b.sx, b.h, b.sz);
+          popDummy.scale.set(b.sx, b.sy, b.sz);
           popDummy.updateMatrix();
-          houseBodyInst.setMatrixAt(i, popDummy.matrix);
-          houseBodyInst.setColorAt(i, b.warmWall ? stuccoA : stuccoB);
+          instPair.bodyInst.setMatrixAt(i, popDummy.matrix);
+          instPair.bodyInst.setColorAt(
+            i,
+            b.isChurchStone || b.isWallPortal ? stoneCol : b.warmWall ? stuccoA : stuccoB
+          );
 
-          popDummy.position.set(b.bx, by - 0.35 + b.h, b.bz);
-          popDummy.scale.set(b.sx * 1.08, b.rh, b.sz * 1.08);
+          popDummy.position.set(b.bx, by - 0.35 + b.sy, b.bz);
+          popDummy.scale.set(b.sx * 1.04, b.rh, b.sz * 1.04);
           popDummy.updateMatrix();
-          houseRoofInst.setMatrixAt(i, popDummy.matrix);
-          popColor.copy(b.isTerracotta ? terracottaCol : slateCol);
-          houseRoofInst.setColorAt(i, popColor);
+          instPair.roofInst.setMatrixAt(i, popDummy.matrix);
+          if (b.isSlate) popColor.copy(slateCol);
+          else if (b.isTerracotta) popColor.copy(terracottaCol);
+          else popColor.copy(rng() < 0.25 ? copperCol : slateCol);
+          instPair.roofInst.setColorAt(i, popColor);
         }
-        houseBodyInst.instanceMatrix.needsUpdate = true;
-        if (houseBodyInst.instanceColor) houseBodyInst.instanceColor.needsUpdate = true;
-        houseRoofInst.instanceMatrix.needsUpdate = true;
-        if (houseRoofInst.instanceColor) houseRoofInst.instanceColor.needsUpdate = true;
+        instPair.bodyInst.instanceMatrix.needsUpdate = true;
+        if (instPair.bodyInst.instanceColor) instPair.bodyInst.instanceColor.needsUpdate = true;
+        instPair.roofInst.instanceMatrix.needsUpdate = true;
+        if (instPair.roofInst.instanceColor) instPair.roofInst.instanceColor.needsUpdate = true;
+      };
+
+      const applyHousesSlice = (start, end) => {
+        applyArchSet(archLayouts.townhouses, townInsts, start, end);
       };
 
       const applyPinesSlice = (start, end) => {
@@ -1225,7 +1830,133 @@ export default function ParadisScene({
       };
 
       const applyGiantsAndMisc = () => {
-        for (let i = gCursor; i < giantLayouts.length; i++) {
+        applyArchSet(archLayouts.manors, manorInsts);
+        applyArchSet(archLayouts.watchtowers, towerInsts);
+        applyArchSet(archLayouts.farmsteads, farmInsts);
+        applyArchSet(archLayouts.churches, churchInsts);
+        applyArchSet(archLayouts.gableShops, gableInsts);
+        applyArchSet(archLayouts.outerVillas, villaInsts);
+
+        // Hedgerow oaks & riparian foliage
+        for (let i = 0; i < hedgeLayouts.length; i++) {
+          const ho = hedgeLayouts[i];
+          const hy = sampleCurrentHeight(ho.tx, ho.tz);
+          popDummy.position.set(ho.tx, hy - 0.2, ho.tz);
+          popDummy.rotation.set(0, ho.rot, 0);
+          popDummy.scale.set(ho.sc, ho.sc * 2.1, ho.sc);
+          popDummy.updateMatrix();
+          hedgeTrunksInst.setMatrixAt(i, popDummy.matrix);
+          popDummy.position.set(ho.tx, hy + ho.sc * 1.9, ho.tz);
+          popDummy.scale.set(ho.sc * 0.92, ho.sc * 0.92, ho.sc * 0.92);
+          popDummy.updateMatrix();
+          hedgeCrownsInst.setMatrixAt(i, popDummy.matrix);
+          hedgeCrownsInst.setColorAt(i, ho.shade > 0.5 ? hedgeColA : hedgeColB);
+        }
+        hedgeTrunksInst.instanceMatrix.needsUpdate = true;
+        hedgeCrownsInst.instanceMatrix.needsUpdate = true;
+        if (hedgeCrownsInst.instanceColor) hedgeCrownsInst.instanceColor.needsUpdate = true;
+
+        // World Dressing: Cranes on walls, Windmills on ridges, Supply Wagons, Hay Bales
+        for (let i = 0; i < dressLayouts.cranes.length; i++) {
+          const cr = dressLayouts.cranes[i];
+          const cy = Math.max(4.5, sampleCurrentHeight(cr.x, cr.z)) + WALL_HEIGHT;
+          popDummy.position.set(cr.x, cy, cr.z);
+          popDummy.rotation.set(0, cr.rotY, 0);
+          popDummy.scale.set(1, 1, 1);
+          popDummy.updateMatrix();
+          craneInst.setMatrixAt(i, popDummy.matrix);
+        }
+        craneInst.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < dressLayouts.windmills.length; i++) {
+          const wm = dressLayouts.windmills[i];
+          const wy = sampleCurrentHeight(wm.x, wm.z);
+          popDummy.position.set(wm.x, wy - 0.2, wm.z);
+          popDummy.rotation.set(0, wm.rotY, 0);
+          popDummy.scale.set(wm.sc, wm.sc, wm.sc);
+          popDummy.updateMatrix();
+          windmillInst.setMatrixAt(i, popDummy.matrix);
+        }
+        windmillInst.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < dressLayouts.wagons.length; i++) {
+          const wg = dressLayouts.wagons[i];
+          const wgy = sampleCurrentHeight(wg.x, wg.z);
+          popDummy.position.set(wg.x, wgy + 0.05, wg.z);
+          popDummy.rotation.set(0, wg.rotY, 0);
+          popDummy.scale.set(0.85, 0.85, 0.85);
+          popDummy.updateMatrix();
+          wagonInst.setMatrixAt(i, popDummy.matrix);
+        }
+        wagonInst.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < dressLayouts.hayBales.length; i++) {
+          const hb = dressLayouts.hayBales[i];
+          const hby = sampleCurrentHeight(hb.x, hb.z);
+          popDummy.position.set(hb.x, hby + 0.02, hb.z);
+          popDummy.rotation.set(0, hb.rotY, 0);
+          popDummy.scale.set(1.0, 1.0, 1.0);
+          popDummy.updateMatrix();
+          hayBaleInst.setMatrixAt(i, popDummy.matrix);
+        }
+        hayBaleInst.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < dressLayouts.streetLamps.length; i++) {
+          const sl = dressLayouts.streetLamps[i];
+          const sly = sampleCurrentHeight(sl.x, sl.z);
+          popDummy.position.set(sl.x, sly, sl.z);
+          popDummy.rotation.set(0, sl.rotY, 0);
+          popDummy.scale.set(1.0, 1.0, 1.0);
+          popDummy.updateMatrix();
+          streetLampInst.setMatrixAt(i, popDummy.matrix);
+        }
+        streetLampInst.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < dressLayouts.marketStalls.length; i++) {
+          const ms = dressLayouts.marketStalls[i];
+          const msy = sampleCurrentHeight(ms.x, ms.z);
+          popDummy.position.set(ms.x, msy, ms.z);
+          popDummy.rotation.set(0, ms.rotY, 0);
+          popDummy.scale.set(1.0, 1.0, 1.0);
+          popDummy.updateMatrix();
+          marketStallInst.setMatrixAt(i, popDummy.matrix);
+        }
+        marketStallInst.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < dressLayouts.barrels.length; i++) {
+          const br = dressLayouts.barrels[i];
+          const bry = sampleCurrentHeight(br.x, br.z);
+          popDummy.position.set(br.x, bry, br.z);
+          popDummy.rotation.set(0, br.rotY, 0);
+          popDummy.scale.set(1.0, 1.0, 1.0);
+          popDummy.updateMatrix();
+          barrelInst.setMatrixAt(i, popDummy.matrix);
+        }
+        barrelInst.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < dressLayouts.fences.length; i++) {
+          const fn = dressLayouts.fences[i];
+          const fny = sampleCurrentHeight(fn.x, fn.z);
+          popDummy.position.set(fn.x, fny, fn.z);
+          popDummy.rotation.set(0, fn.rotY, 0);
+          popDummy.scale.set(1.0, 1.0, 1.0);
+          popDummy.updateMatrix();
+          fenceInst.setMatrixAt(i, popDummy.matrix);
+        }
+        fenceInst.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < dressLayouts.milestones.length; i++) {
+          const ml = dressLayouts.milestones[i];
+          const mly = sampleCurrentHeight(ml.x, ml.z);
+          popDummy.position.set(ml.x, mly, ml.z);
+          popDummy.rotation.set(0, ml.rotY, 0);
+          popDummy.scale.set(1.0, 1.0, 1.0);
+          popDummy.updateMatrix();
+          milestoneInst.setMatrixAt(i, popDummy.matrix);
+        }
+        milestoneInst.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < giantLayouts.length; i++) {
           const g = giantLayouts[i];
           const gy = Math.max(0.6, sampleCurrentHeight(g.tx, g.tz));
           popDummy.position.set(g.tx, gy - 0.3, g.tz);
@@ -1274,13 +2005,13 @@ export default function ParadisScene({
 
         for (let i = 0; i < lanternCount && buildingLayouts.length > 0; i++) {
           const b = buildingLayouts[Math.floor((i / lanternCount) * buildingLayouts.length)];
-          lanternPos[i * 3 + 1] = sampleCurrentHeight(b.bx, b.bz) + b.h + 0.5;
+          lanternPos[i * 3 + 1] = sampleCurrentHeight(b.bx, b.bz) + b.sy + 0.5;
         }
         lanternGeo.attributes.position.needsUpdate = true;
       };
 
       if (!chunked) {
-        applyHousesSlice(0, buildingLayouts.length);
+        applyHousesSlice(0, archLayouts.townhouses.length);
         applyPinesSlice(0, pineLayouts.length);
         applyGiantsAndMisc();
         return;
@@ -1289,7 +2020,7 @@ export default function ParadisScene({
       applyGiantsAndMisc();
       const CHUNK = 480;
       const stepChunk = () => {
-        if (bCursor < buildingLayouts.length) {
+        if (bCursor < archLayouts.townhouses.length) {
           applyHousesSlice(bCursor, bCursor + CHUNK);
           bCursor += CHUNK;
         } else if (pCursor < pineLayouts.length) {
@@ -1500,6 +2231,8 @@ export default function ParadisScene({
       { x: -215, y: 52, z: 35, w: 210, h: 160, rx: -Math.PI / 2, ry: 0.4 },
       { x: 225, y: 48, z: 55, w: 200, h: 150, rx: -Math.PI / 2, ry: -0.35 },
       { x: 0, y: 74, z: -245, w: 320, h: 160, rx: -Math.PI / 2 + 0.12, ry: 0 },
+      { x: -165, y: 68, z: -270, w: 230, h: 145, rx: -Math.PI / 2 + 0.09, ry: 0.18 },
+      { x: 165, y: 66, z: -265, w: 230, h: 145, rx: -Math.PI / 2 + 0.09, ry: -0.18 },
       { x: -140, y: 42, z: 210, w: 180, h: 120, rx: -Math.PI / 2, ry: 0.25 },
       { x: 145, y: 40, z: 195, w: 175, h: 120, rx: -Math.PI / 2, ry: -0.28 },
     ];
@@ -1812,14 +2545,20 @@ export default function ParadisScene({
         crtOverlay.classList.add('defcon');
         mainTitle.style.color = '#ff2a2a';
         gsap.to(scene.fog.color, { r: 0.14, g: 0.025, b: 0.02, duration: 0.9 });
-        if (bloomPass) gsap.to(bloomPass, { strength: 0.52, duration: 0.8 });
+        gsap.to(bounceLight.color, { r: 0.78, g: 0.24, b: 0.16, duration: 0.9 });
+        gsap.to(giProbe, { intensity: 1.05, duration: 0.9 });
+        gsap.to(renderer, { toneMappingExposure: 1.10, duration: 0.9 });
+        if (bloomPass) gsap.to(bloomPass, { strength: 0.48, duration: 0.8 });
       } else {
         defconBtn.textContent = '[ DEFCON 1 // NORMAL ]';
         defconBtn.classList.remove('active');
         crtOverlay.classList.remove('defcon');
         mainTitle.style.color = '#e2e8f0';
         gsap.to(scene.fog.color, { r: 0.043, g: 0.071, b: 0.11, duration: 0.9 });
-        if (bloomPass) gsap.to(bloomPass, { strength: 0.26, duration: 0.8 });
+        gsap.to(bounceLight.color, { r: 0.553, g: 0.482, b: 0.365, duration: 0.9 });
+        gsap.to(giProbe, { intensity: 0.85, duration: 0.9 });
+        gsap.to(renderer, { toneMappingExposure: 1.04, duration: 0.9 });
+        if (bloomPass) gsap.to(bloomPass, { strength: 0.24, duration: 0.8 });
       }
     };
     defconBtn?.addEventListener('click', onDefconClick);
@@ -2105,6 +2844,18 @@ export default function ParadisScene({
         sparks.geometry.attributes.position.needsUpdate = true;
       }
 
+      for (let i = 0; i < riverBoats.length; i++) {
+        const rb = riverBoats[i];
+        rb.z += delta * rb.speed * rb.dir;
+        if (rb.z > 224) rb.dir = -1;
+        else if (rb.z < -75) rb.dir = 1;
+        const bx = getRiverCenterX(rb.z);
+        const by = Math.max(0.45, sampleCurrentHeight(bx, rb.z) + 1.55);
+        const nx = getRiverCenterX(rb.z + 2.0 * rb.dir);
+        rb.mesh.position.set(bx, by + Math.sin(elapsedTime * 2.2 + i) * 0.08, rb.z);
+        rb.mesh.rotation.y = Math.atan2(nx - bx, 2.0 * rb.dir);
+      }
+
       for (let i = 0; i < ships.length; i++) {
         const sh = ships[i];
         sh.angle += delta * sh.speed;
@@ -2221,6 +2972,9 @@ export default function ParadisScene({
       gsap.killTweensOf(camera.position);
       gsap.killTweensOf(controls.target);
       gsap.killTweensOf(scene.fog.color);
+      gsap.killTweensOf(bounceLight.color);
+      gsap.killTweensOf(giProbe);
+      gsap.killTweensOf(renderer);
       gsap.killTweensOf(terrainUniforms.uDefcon);
       gsap.killTweensOf(terrainUniforms.uReliefScale);
       gsap.killTweensOf(skyUniforms.uDefcon);
@@ -2250,6 +3004,7 @@ export default function ParadisScene({
       labelsContainer.innerHTML = '';
 
       if (riverMesh) riverMesh.geometry.dispose();
+      if (quayMesh) quayMesh.geometry.dispose();
       terrainMesh.geometry.dispose();
       disposableGeos.forEach((g) => g.dispose());
       disposableMats.forEach((m) => m.dispose());

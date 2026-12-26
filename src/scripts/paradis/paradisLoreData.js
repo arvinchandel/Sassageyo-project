@@ -60,25 +60,25 @@ export const WALL_RINGS = [
 // All protruding semicircular gatehouse districts & urban settlements
 export const WALL_DISTRICTS = [
   // Wall Maria (480 km) — South & West bait towns + North/East unnamed perimeter bastions
-  { id: 'shiganshina', name: 'Shiganshina District', wall: 'Wall Maria', x: 0, z: WALL_MARIA_R + 5.5, bastion: true, houses: 115, radius: 11, priority: 'primary' },
-  { id: 'quinta', name: 'Quinta District', wall: 'Wall Maria', x: -(WALL_MARIA_R + 5.5), z: 0, bastion: true, houses: 72, radius: 9.5, priority: 'secondary' },
-  { id: 'maria_north_bastion', name: 'North Maria Gate', wall: 'Wall Maria', x: 0, z: -(WALL_MARIA_R + 5.5), bastion: true, houses: 18, radius: 6, unnamed: true },
-  { id: 'maria_east_bastion', name: 'East Maria Gate', wall: 'Wall Maria', x: WALL_MARIA_R + 5.5, z: 0, bastion: true, houses: 18, radius: 6, unnamed: true },
+  { id: 'shiganshina', name: 'Shiganshina District', wall: 'Wall Maria', x: 0, z: WALL_MARIA_R + 5.5, bastion: true, houses: 165, radius: 11.2, priority: 'primary' },
+  { id: 'quinta', name: 'Quinta District', wall: 'Wall Maria', x: -(WALL_MARIA_R + 5.5), z: 0, bastion: true, houses: 108, radius: 9.8, priority: 'secondary' },
+  { id: 'maria_north_bastion', name: 'North Maria Gate', wall: 'Wall Maria', x: 0, z: -(WALL_MARIA_R + 5.5), bastion: true, houses: 28, radius: 6.8, unnamed: true },
+  { id: 'maria_east_bastion', name: 'East Maria Gate', wall: 'Wall Maria', x: WALL_MARIA_R + 5.5, z: 0, bastion: true, houses: 28, radius: 6.8, unnamed: true },
 
   // Wall Rose (380 km)
-  { id: 'utopia', name: 'Utopia District', wall: 'Wall Rose', x: 0, z: -(WALL_ROSE_R + 5.5), bastion: true, houses: 70, radius: 9.5, priority: 'secondary' },
-  { id: 'karanese', name: 'Karanese District', wall: 'Wall Rose', x: WALL_ROSE_R + 5.5, z: 0, bastion: true, houses: 80, radius: 9.5, priority: 'primary' },
-  { id: 'trost', name: 'Trost District', wall: 'Wall Rose', x: 0, z: WALL_ROSE_R + 5.5, bastion: true, houses: 120, radius: 11.5, priority: 'primary' },
-  { id: 'krolva', name: 'Krolva District', wall: 'Wall Rose', x: -(WALL_ROSE_R + 5.5), z: 0, bastion: true, houses: 72, radius: 9.5, priority: 'secondary' },
+  { id: 'utopia', name: 'Utopia District', wall: 'Wall Rose', x: 0, z: -(WALL_ROSE_R + 5.5), bastion: true, houses: 106, radius: 9.8, priority: 'secondary' },
+  { id: 'karanese', name: 'Karanese District', wall: 'Wall Rose', x: WALL_ROSE_R + 5.5, z: 0, bastion: true, houses: 125, radius: 10.2, priority: 'primary' },
+  { id: 'trost', name: 'Trost District', wall: 'Wall Rose', x: 0, z: WALL_ROSE_R + 5.5, bastion: true, houses: 175, radius: 11.6, priority: 'primary' },
+  { id: 'krolva', name: 'Krolva District', wall: 'Wall Rose', x: -(WALL_ROSE_R + 5.5), z: 0, bastion: true, houses: 108, radius: 9.8, priority: 'secondary' },
 
   // Wall Sina (250 km)
-  { id: 'orvud', name: 'Orvud District', wall: 'Wall Sina', x: 0, z: -(WALL_SINA_R + 5.5), bastion: true, houses: 74, radius: 9.5, priority: 'primary' },
-  { id: 'stohess', name: 'Stohess District', wall: 'Wall Sina', x: WALL_SINA_R + 5.5, z: 0, bastion: true, houses: 96, radius: 10.5, priority: 'primary' },
-  { id: 'ehrmich', name: 'Ehrmich District', wall: 'Wall Sina', x: 0, z: WALL_SINA_R + 5.5, bastion: true, houses: 78, radius: 9.5, priority: 'secondary' },
-  { id: 'yarckel', name: 'Yarckel District', wall: 'Wall Sina', x: -(WALL_SINA_R + 5.5), z: 0, bastion: true, houses: 72, radius: 9.5, priority: 'secondary' },
+  { id: 'orvud', name: 'Orvud District', wall: 'Wall Sina', x: 0, z: -(WALL_SINA_R + 5.5), bastion: true, houses: 110, radius: 9.8, priority: 'primary' },
+  { id: 'stohess', name: 'Stohess District', wall: 'Wall Sina', x: WALL_SINA_R + 5.5, z: 0, bastion: true, houses: 145, radius: 10.8, priority: 'primary' },
+  { id: 'ehrmich', name: 'Ehrmich District', wall: 'Wall Sina', x: 0, z: WALL_SINA_R + 5.5, bastion: true, houses: 120, radius: 10.0, priority: 'secondary' },
+  { id: 'yarckel', name: 'Yarckel District', wall: 'Wall Sina', x: -(WALL_SINA_R + 5.5), z: 0, bastion: true, houses: 108, radius: 9.8, priority: 'secondary' },
 
-  // Capital interior
-  { id: 'mitras', name: 'Mitras Capital', wall: 'Wall Sina Interior', x: 0, z: 0, bastion: false, houses: 240, radius: 26, priority: 'primary' },
+  // Capital interior (packed across concentric terraced rings filling inside Wall Sina)
+  { id: 'mitras', name: 'Mitras Capital', wall: 'Wall Sina Interior', x: 0, z: 0, bastion: false, houses: 780, radius: 68, priority: 'primary' },
 ];
 
 export const TERRAIN_FLATTEN_SPOTS = [
@@ -86,7 +86,7 @@ export const TERRAIN_FLATTEN_SPOTS = [
   { fx: 0, fz: WALL_MARIA_R, r: 22 },
   { fx: -WALL_MARIA_R, fz: 0, r: 18 },
   { fx: WALL_MARIA_R, fz: 0, r: 16 },
-  { fx: 0, fz: -WALL_MARIA_R, r: 16 },
+  { fx: 0, fz: -WALL_MARIA_R, r: 22 },
   { fx: 0, fz: WALL_ROSE_R, r: 20 },
   { fx: WALL_ROSE_R, fz: 0, r: 18 },
   { fx: -WALL_ROSE_R, fz: 0, r: 18 },
@@ -446,7 +446,18 @@ export function smoothstepJS(e0, e1, x) {
 }
 
 export function getRiverCenterX(z) {
-  return Math.sin(z * 0.022) * 14 + Math.cos(z * 0.011) * 3.5;
+  // Smooth canal & river spline curving past Mitras eastern moat (+26) and flowing straight
+  // through the water-gate arches of Orvud (-80), Ehrmich (+80), Trost (+122), and Shiganshina (+155)
+  const g = (center, width) => Math.exp(-Math.pow((z - center) / width, 2));
+  return (
+    -9.0 * g(-118, 17) +
+    11.0 * g(-42, 16) +
+    26.0 * g(0, 19) -
+    10.5 * g(42, 15) +
+    8.5 * g(101, 10) -
+    7.5 * g(139, 8.5) +
+    11.5 * g(196, 20)
+  );
 }
 
 export function sampleParadisBaseHeight(x, z) {
@@ -454,30 +465,38 @@ export function sampleParadisBaseHeight(x, z) {
   const ang = Math.atan2(z, x);
 
   const peninsulaNose = Math.exp(-Math.pow(x / 54, 2)) * (z > 120 ? 34 : 0);
-  // Extend northern alpine massif headland behind Wall Maria so towering backdrop peaks aren't clipped
-  const northHeadland = Math.exp(-Math.pow(x / 185, 2)) * (z < -115 ? 48 : 0);
+  // Broad northern alpine headland spanning NW -> N -> NE behind Wall Maria for multi-tier snowy peaks
+  const northHeadland = Math.exp(-Math.pow(x / 275, 2)) * (z < -105 ? 108 : 0);
+  const nwWing = Math.exp(-Math.pow((x + 175) / 110, 2)) * (z < -95 ? 42 : 0);
+  const neWing = Math.exp(-Math.pow((x - 175) / 110, 2)) * (z < -95 ? 42 : 0);
   const coastEdge =
     ISLAND_COAST_RADIUS +
     peninsulaNose +
     northHeadland +
+    nwWing +
+    neWing +
     Math.sin(ang * 3 + 0.5) * 18 +
     Math.cos(ang * 5 - 0.8) * 10 +
     (fbm2D(x * 0.012 + 3.1, z * 0.012 + 1.4) - 0.5) * 26;
 
-  const coastMask = 1 - smoothstepJS(coastEdge - 28, coastEdge + 10, distFromCenter);
+  const coastMask = 1 - smoothstepJS(coastEdge - 30, coastEdge + 12, distFromCenter);
   if (coastMask <= 0.001) return -4.8;
 
   // Flat interior Mitras basin & gently terraced farmland rings between Sina/Rose/Maria
   const plateau = 4.6 + (1 - smoothstepJS(65, 118, distFromCenter)) * 2.2;
   const hills = (fbm2D(x * 0.013 + 5.2, z * 0.013 + 2.7) - 0.35) * 9.5;
 
-  // Towering Jagged Northern Mountain Divide rising dramatically behind northern Wall Maria
-  const northWeight = smoothstepJS(-142, -206, z);
-  const westWeight = smoothstepJS(-165, -245, x) * smoothstepJS(35, -145, z);
-  const alpineZone = Math.min(1.28, northWeight + westWeight * 0.65);
-  const ridgedMain = ridgedFbm2D(x * 0.0125 + 11.4, z * 0.0125 + 6.8, 5);
+  // Towering Multi-Tier Jagged Northern Mountain Divide (front foothills + sweeping high snow massif behind Wall Maria)
+  const northWeight = smoothstepJS(-145, -212, z);
+  const farBackMassif = smoothstepJS(-205, -285, z);
+  const westWeight = smoothstepJS(-165, -245, x) * smoothstepJS(35, -155, z);
+  const eastWeight = smoothstepJS(165, 248, x) * smoothstepJS(25, -155, z);
+  const alpineZone = Math.min(1.42, northWeight + farBackMassif * 0.42 + westWeight * 0.72 + eastWeight * 0.68);
+  const ridgedMain = ridgedFbm2D(x * 0.012 + 11.4, z * 0.012 + 6.8, 5);
+  const ridgedBack = ridgedFbm2D(x * 0.0095 - 7.3, z * 0.0095 - 3.6, 5);
   const ridgedSpurs = ridgedFbm2D(x * 0.028 - 4.2, z * 0.028 + 9.1, 3);
-  const alpineHeight = (ridgedMain * 78 + ridgedSpurs * 20) * alpineZone;
+  const alpineHeight =
+    (ridgedMain * 88 + ridgedBack * 44 * farBackMassif + ridgedSpurs * 24) * alpineZone;
 
   // Main River Valley north -> south from interior mountains through Mitras -> Trost -> Shiganshina -> Ocean
   const riverX = getRiverCenterX(z);
