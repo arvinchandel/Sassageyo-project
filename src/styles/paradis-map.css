@@ -121,3 +121,66 @@
     white-space: nowrap;
     will-change: transform, opacity;
 }
+
+.page-paradis-map .map-label.has-leader {
+    padding-bottom: 10px;
+}
+
+.page-paradis-map .map-label.has-leader::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 1px;
+    height: 9px;
+    background: linear-gradient(to bottom, rgba(125, 211, 252, 0.72), transparent);
+    transform: translateX(-50%);
+}
+
+.page-paradis-map .paradis-boot-banner {
+    position: fixed;
+    top: 86px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 35;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px;
+    background: rgba(6, 10, 18, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #bae6fd;
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    pointer-events: none;
+    backdrop-filter: blur(8px);
+}
+
+.page-paradis-map .paradis-boot-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #38bdf8;
+    animation: paradisPulseDot 1s ease-in-out infinite alternate;
+}
+
+@keyframes paradisPulseDot {
+    from { opacity: 0.35; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1.2); }
+}
+
+.page-paradis-map .paradis-recovery-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(3, 5, 10, 0.82);
+}
+
+.page-paradis-map .paradis-recovery-card {
+    max-width: 420px;
+    padding: 1.75rem;
+    border: 1px solid rgba(255, 26, 26, 0.55);
+}

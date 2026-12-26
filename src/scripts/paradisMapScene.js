@@ -6,90 +6,108 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
+// Canonical Wall radii scaled directly from 480 km : 380 km : 250 km
+const WALL_MARIA_R = 155;
+const WALL_ROSE_R = 122;
+const WALL_SINA_R = 80;
+const WALL_HEIGHT = 14; // Uniform 50-meter Titan-hardened limestone height across all 3 Walls
+
 const mapData = [
   {
     id: 'shiganshina',
     name: 'Shiganshina District',
     wall: 'South Wall Maria',
-    status: 'RECOVERED / RUINED',
+    status: 'BREACHED / RECOVERED',
     casualties: '250,000+',
     color: 0xff2a2a,
     x: 0,
-    z: 150,
+    z: WALL_MARIA_R,
     size: 4,
-    desc: 'The hometown of Eren, Mikasa, and Armin. First point of breach in Year 845. Site of the Return to Shiganshina operation.',
+    desc: 'Outlying southern district of Wall Maria and hometown of Eren, Mikasa, and Armin. Breached by the Colossal and Armored Titans in Year 845; retaken in the Return to Shiganshina operation.',
   },
   {
     id: 'trost',
     name: 'Trost District',
     wall: 'South Wall Rose',
-    status: 'SEALED / SECURE',
+    status: 'GATE SEALED',
     casualties: '207 (Military)',
     color: 0x38bdf8,
     x: 0,
-    z: 110,
+    z: WALL_ROSE_R,
     size: 4,
-    desc: "Breached in Year 850. Site of humanity's first victory where Eren used a boulder to seal the gate.",
+    desc: "Southern bastion of Wall Rose. Site of humanity's first victory against the Titans when Eren Yeager lifted a massive boulder to plug the shattered outer gate.",
+  },
+  {
+    id: 'karanes',
+    name: 'Karanes District',
+    wall: 'East Wall Rose',
+    status: 'EXPEDITION GATE',
+    casualties: 'Moderate',
+    color: 0x22c55e,
+    x: WALL_ROSE_R,
+    z: 0,
+    size: 3,
+    desc: 'Eastern gate district of Wall Rose serving as the Survey Corps staging hub for the 57th Exterior Scouting Expedition.',
   },
   {
     id: 'stohess',
     name: 'Stohess District',
     wall: 'East Wall Sina',
-    status: 'HEAVY COLLATERAL',
-    casualties: 'Unknown (Civilian)',
+    status: 'WALL TITAN EXPOSED',
+    casualties: 'Heavy Civilian',
     color: 0xffaa00,
-    x: 70,
+    x: WALL_SINA_R,
     z: 0,
-    size: 4,
-    desc: 'Affluent interior district. Destroyed during the capture of the Female Titan.',
+    size: 3.5,
+    desc: 'Eastern district of Wall Sina where Annie Leonhart (Female Titan) was cornered, damaging the wall masonry and exposing a dormant Wall Titan face.',
+  },
+  {
+    id: 'orvud',
+    name: 'Orvud District',
+    wall: 'North Wall Sina',
+    status: 'SECURED / CRATERED',
+    casualties: 'Minimal',
+    color: 0xfacc15,
+    x: 0,
+    z: -WALL_SINA_R,
+    size: 3,
+    desc: "Northernmost district of Wall Sina overlooking frigid highlands. Site where Historia Reiss slew Rod Reiss's colossal 120-meter Abnormal Titan.",
   },
   {
     id: 'utgard',
     name: 'Utgard Castle',
-    wall: 'Exterior Rose/Maria',
-    status: 'DESTROYED',
+    wall: 'Interior Wall Maria (SW)',
+    status: 'RUINED KEEP',
     casualties: 'Nanaba, Gelgar',
     color: 0x9ca3af,
-    x: -90,
-    z: 130,
+    x: -78,
+    z: 114,
     size: 3,
-    desc: 'Ancient ruins besieged by Titans commanded by the Beast Titan.',
+    desc: 'Abandoned stone watchtower lying between Wall Maria and Wall Rose where Survey Corps veterans defended 104th recruits through a moonlit Titan siege.',
   },
   {
     id: 'giant_trees',
-    name: 'Giant Tree Forest',
-    wall: 'Exterior Maria',
+    name: 'Forest of Giant Trees',
+    wall: 'Exterior Wall Maria (SW)',
     status: 'WILDERNESS',
-    casualties: 'Spec Ops Squad',
+    casualties: 'Levi Squad',
     color: 0x22c55e,
-    x: -120,
-    z: 180,
-    size: 3,
-    desc: '80-meter-tall trees. The only place outside the walls where ODM gear is effective.',
+    x: -105,
+    z: 175,
+    size: 3.5,
+    desc: 'Ancient 80-meter broadleaf giant trees outside Wall Maria—ideal terrain for Scout Regiment ODM interception maneuvers.',
   },
   {
     id: 'chapel',
-    name: 'Underground Chapel',
+    name: 'Reiss Underground Chapel',
     wall: 'Interior Wall Sina',
-    status: 'CAVED IN',
+    status: 'COLLAPSED',
     casualties: 'Reiss Family',
     color: 0xc084fc,
-    x: -10,
-    z: -10,
+    x: -12,
+    z: -12,
     size: 3,
-    desc: 'The cavern where Grisha Yeager stole the Founding Titan from the royal family.',
-  },
-  {
-    id: 'marley',
-    name: 'Marley Continent',
-    wall: 'Across The Sea',
-    status: 'ENEMY COMMAND',
-    casualties: 'Classified',
-    color: 0x38bdf8,
-    x: -380,
-    z: 245,
-    size: 28,
-    desc: 'The global superpower across the ocean. Protected by the Warrior unit. Click to intercept their radar.',
+    desc: 'Luminous ice-crystal cavern beneath the Reiss estate chapel near Mitras where Founding Titan inheritance rituals took place.',
   },
   {
     id: 'scout_hq',
@@ -98,46 +116,58 @@ const mapData = [
     status: 'OPERATIONAL',
     casualties: 'High Turnover',
     color: 0x22c55e,
-    x: -40,
-    z: 80,
+    x: -45,
+    z: 88,
     size: 2.5,
-    desc: "A repurposed old castle serving as headquarters for the Survey Corps. Contains ODM maintenance facilities and Levi Squad's barracks.",
+    desc: 'Repurposed stone castle quarters of the Survey Corps and Old Levi Squad between Wall Sina and Wall Rose.',
   },
   {
     id: 'basement',
-    name: "Eren's Basement",
-    wall: 'Shiganshina Underground',
-    status: 'DECRYPTED',
+    name: 'Yeager Residence Basement',
+    wall: 'Shiganshina West Canal',
+    status: 'TRUTH UNCOVERED',
     casualties: 'N/A',
     color: 0xfacc15,
-    x: -12,
-    z: 155,
+    x: -10,
+    z: 162,
     size: 2.5,
-    desc: 'Hidden beneath the ruins of the Yeager family home. Holds three journals revealing the truth of the world and the existence of Marley.',
+    desc: "Ruins of Dr. Grisha Yeager's home containing the locked subterranean cellar holding the photograph and journals revealing Marley.",
   },
   {
     id: 'execution_platform',
-    name: 'The Execution Platform',
-    wall: 'Exterior Wall Maria (South)',
-    status: 'RUINED / ABANDONED',
+    name: 'Southern Cliff Port (The Wall)',
+    wall: 'Southern Coastline',
+    status: 'MARLEY PORT / SECURED',
     casualties: 'Thousands of Eldians',
     color: 0xf97316,
     x: 0,
     z: 240,
-    size: 2.5,
-    desc: 'The grim shoreline cliff where Marleyan authorities converted political dissidents and restorationists into Pure Titans.',
+    size: 3,
+    desc: 'Towering coastal concrete pier where Marleyan ships docked to inject Eldian Restorationists and drive Pure Titans north across Paradis.',
   },
   {
     id: 'historias_farm',
-    name: "Historia's Orphanage Farm",
-    wall: 'Wall Rose Sector',
-    status: 'ACTIVE / PEACEFUL',
+    name: "Historia's Orphanage",
+    wall: 'Southern Wall Rose',
+    status: 'ACTIVE SANCTUARY',
     casualties: 'None',
     color: 0x4ade80,
-    x: 50,
-    z: 90,
+    x: 55,
+    z: 96,
     size: 2.5,
-    desc: 'A quiet agricultural sanctuary managed by Queen Historia Reiss, providing shelter and care for impoverished orphans.',
+    desc: 'Rural ranch sanctuary overseen by Queen Historia Reiss inside the southern Wall Rose plains.',
+  },
+  {
+    id: 'marley',
+    name: 'Marley Mainland',
+    wall: 'Across The Ocean',
+    status: 'HOSTILE SUPERPOWER',
+    casualties: 'Classified',
+    color: 0x38bdf8,
+    x: -380,
+    z: 245,
+    size: 26,
+    desc: 'The western continent across the sea. Click node to jump orbital uplink directly to Marley Continental Command.',
   },
 ];
 
@@ -174,42 +204,49 @@ function smoothstepJS(e0, e1, x) {
   return t * t * (3 - 2 * t);
 }
 
-// Shared deterministic elevation field for terrain geometry + grounded 3D architecture
 function sampleParadisHeight(x, z) {
   const distFromCenter = Math.hypot(x, z);
   const ang = Math.atan2(z, x);
 
-  const peninsulaNose = Math.exp(-Math.pow(x / 56, 2)) * (z > 120 ? 34 : 0);
+  const peninsulaNose = Math.exp(-Math.pow(x / 54, 2)) * (z > 120 ? 34 : 0);
   const coastEdge =
-    252 +
+    250 +
     peninsulaNose +
-    Math.sin(ang * 3 + 0.6) * 20 +
-    Math.cos(ang * 5 - 0.8) * 12 +
-    (fbm2D(x * 0.012 + 3.1, z * 0.012 + 1.4) - 0.5) * 32;
+    Math.sin(ang * 3 + 0.5) * 18 +
+    Math.cos(ang * 5 - 0.8) * 10 +
+    (fbm2D(x * 0.012 + 3.1, z * 0.012 + 1.4) - 0.5) * 26;
 
-  const coastMask = 1 - smoothstepJS(coastEdge - 28, coastEdge + 8, distFromCenter);
+  const coastMask = 1 - smoothstepJS(coastEdge - 26, coastEdge + 8, distFromCenter);
   if (coastMask <= 0.001) return -4.5;
 
-  const plateau = 4.5 + (1 - smoothstepJS(50, 95, distFromCenter)) * 3.5;
-  const hills = (fbm2D(x * 0.014 + 5.2, z * 0.014 + 2.7) - 0.35) * 14;
+  // Gentle terraced elevation inside Sina, Rose, Maria
+  const plateau = 4.6 + (1 - smoothstepJS(65, 115, distFromCenter)) * 2.4;
+  const hills = (fbm2D(x * 0.013 + 5.2, z * 0.013 + 2.7) - 0.35) * 11;
 
-  const northWeight = smoothstepJS(-60, -210, z);
-  const westWeight = smoothstepJS(-125, -245, x) * smoothstepJS(90, -140, z);
+  // Cold Northern Alpine Highlands beyond Orvud / Utopia + Western ridges
+  const northWeight = smoothstepJS(-85, -215, z);
+  const westWeight = smoothstepJS(-145, -250, x) * smoothstepJS(70, -140, z);
   const alpineZone = Math.min(1, northWeight + westWeight * 0.85);
   const ridgeBase = 1 - Math.abs(fbm2D(x * 0.018 + 11.4, z * 0.018 + 6.8) * 2 - 1);
-  const alpineHeight = Math.pow(ridgeBase, 1.65) * 58 * alpineZone;
+  const alpineHeight = Math.pow(ridgeBase, 1.65) * 56 * alpineZone;
 
-  const riverX = Math.sin(z * 0.022) * 16;
+  // Main Shiganshina-Trost-Mitras River Channel flowing north -> south into ocean
+  const riverX = Math.sin(z * 0.022) * 14;
   const distToRiver = Math.abs(x - riverX);
-  const riverMask = z > -185 ? 1 - smoothstepJS(2.5, 11.5, distToRiver) : 0;
+  const riverMask = z > -165 ? 1 - smoothstepJS(2.4, 9.8, distToRiver) : 0;
 
+  // Flatten canonical town districts & outlying bastion bases
   const flattenSpots = [
-    { fx: 0, fz: 0, r: 30 },
-    { fx: 0, fz: 150, r: 22 },
-    { fx: 0, fz: 110, r: 20 },
-    { fx: 70, fz: 0, r: 18 },
-    { fx: 0, fz: -150, r: 18 },
-    { fx: 0, fz: -110, r: 18 },
+    { fx: 0, fz: 0, r: 28 },
+    { fx: 0, fz: WALL_MARIA_R, r: 20 },
+    { fx: 0, fz: WALL_ROSE_R, r: 18 },
+    { fx: WALL_ROSE_R, fz: 0, r: 16 },
+    { fx: -WALL_ROSE_R, fz: 0, r: 16 },
+    { fx: 0, fz: -WALL_ROSE_R, r: 16 },
+    { fx: WALL_SINA_R, fz: 0, r: 16 },
+    { fx: -WALL_SINA_R, fz: 0, r: 16 },
+    { fx: 0, fz: WALL_SINA_R, r: 16 },
+    { fx: 0, fz: -WALL_SINA_R, r: 16 },
     { fx: 0, fz: 240, r: 14 },
   ];
   let flatFactor = 0;
@@ -219,13 +256,37 @@ function sampleParadisHeight(x, z) {
     flatFactor = Math.max(flatFactor, 1 - smoothstepJS(sp.r * 0.4, sp.r, d));
   }
 
-  let h = (plateau + hills * (1 - flatFactor * 0.72) + alpineHeight * (1 - flatFactor)) * coastMask;
-  h -= riverMask * 5.2 * coastMask;
+  let h = (plateau + hills * (1 - flatFactor * 0.78) + alpineHeight * (1 - flatFactor)) * coastMask;
+  h -= riverMask * 5.0 * coastMask;
   return Math.max(-4.5, h);
 }
 
-// Procedural PBR Canvas Textures for masonry stone blocks, tiled roofs, and redwood bark
-function createStoneBumpTexture(repX = 32, repY = 3) {
+// Stratified Titan-Hardened Limestone Wall Texture (vertical hardened crystalline strata)
+function createHardenedWallTexture() {
+  const cvs = document.createElement('canvas');
+  cvs.width = 512;
+  cvs.height = 256;
+  const ctx = cvs.getContext('2d');
+  ctx.fillStyle = '#a8a296';
+  ctx.fillRect(0, 0, 512, 256);
+  // Subtle vertical crystalline hardening ribs & fine limestone courses
+  for (let x = 0; x < 512; x += 4) {
+    const v = 148 + Math.floor(Math.random() * 44);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, 0, 3, 256);
+  }
+  for (let y = 0; y < 256; y += 22) {
+    ctx.fillStyle = 'rgba(70,66,60,0.22)';
+    ctx.fillRect(0, y, 512, 2);
+  }
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(48, 1);
+  return tex;
+}
+
+function createStoneBumpTexture(repX = 16, repY = 2) {
   const cvs = document.createElement('canvas');
   cvs.width = 256;
   cvs.height = 256;
@@ -259,14 +320,14 @@ function createBarkBumpTexture() {
   ctx.fillStyle = '#555';
   ctx.fillRect(0, 0, 128, 128);
   for (let x = 0; x < 128; x += 3) {
-    const g = 70 + Math.floor(Math.random() * 110);
+    const g = 75 + Math.floor(Math.random() * 105);
     ctx.fillStyle = `rgb(${g},${g},${g})`;
     ctx.fillRect(x, 0, 2, 128);
   }
   const tex = new THREE.CanvasTexture(cvs);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 4);
+  tex.repeat.set(2, 5);
   return tex;
 }
 
@@ -277,7 +338,7 @@ function createSoftGlowTexture() {
   const ctx = cvs.getContext('2d');
   const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
   g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.35, 'rgba(255,200,120,0.65)');
+  g.addColorStop(0.35, 'rgba(255,210,140,0.65)');
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 32, 32);
@@ -362,11 +423,11 @@ export function initParadisMapScene(rootEl, navigate) {
 
   const container = q('map-container');
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x0b121c, 0.00115);
+  scene.fog = new THREE.FogExp2(0x0b121c, 0.00112);
 
   const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 1.5, 2200);
-  camera.position.set(135, 210, 355);
-  camera.lookAt(0, 10, 20);
+  camera.position.set(225, 290, 470);
+  camera.lookAt(0, 6, 10);
 
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -398,9 +459,9 @@ export function initParadisMapScene(rootEl, navigate) {
       }
       void main() {
         vec2 dir = vUv - 0.5;
-        float r = texture2D(tDiffuse, vUv + dir * 0.0011).r;
+        float r = texture2D(tDiffuse, vUv + dir * 0.001).r;
         float g = texture2D(tDiffuse, vUv).g;
-        float b = texture2D(tDiffuse, vUv - dir * 0.0011).b;
+        float b = texture2D(tDiffuse, vUv - dir * 0.001).b;
         vec3 col = vec3(r, g, b);
         vec3 crimson = vec3(col.r * 1.15 + 0.01, col.g * 0.84, col.b * 0.80);
         col = mix(col, crimson, uDefcon);
@@ -439,10 +500,33 @@ export function initParadisMapScene(rootEl, navigate) {
   controls.rotateSpeed = 0.65;
   controls.zoomSpeed = 0.85;
   controls.maxPolarAngle = Math.PI / 2 - 0.08;
-  controls.minDistance = 48;
+  controls.minDistance = 42;
   controls.maxDistance = 740;
 
-  // --- 1. ATMOSPHERIC SKY DOME + CYCLES-STYLE SHADOW-CASTING SUN ---
+  let isUserInteracting = false;
+  let introFinished = false;
+  const onCtrlStart = () => {
+    isUserInteracting = true;
+    introFinished = true;
+  };
+  const onCtrlEnd = () => {
+    isUserInteracting = false;
+  };
+  controls.addEventListener('start', onCtrlStart);
+  controls.addEventListener('end', onCtrlEnd);
+
+  gsap.to(camera.position, {
+    x: 130,
+    y: 185,
+    z: 325,
+    duration: 2.3,
+    ease: 'power3.out',
+    onComplete: () => {
+      introFinished = true;
+    },
+  });
+
+  // --- 1. ATMOSPHERIC SKY DOME + GOLDEN-HOUR DIRECTIONAL SUN ---
   const sunDir = new THREE.Vector3(0.74, 0.40, 0.53).normalize();
   const skyUniforms = { uSunDir: { value: sunDir }, uDefcon: { value: 0 } };
   const skyDome = new THREE.Mesh(
@@ -470,8 +554,7 @@ export function initParadisMapScene(rootEl, navigate) {
   );
   scene.add(skyDome);
 
-  const hemiLight = new THREE.HemisphereLight(0x9bc4f2, 0x262930, 0.58);
-  scene.add(hemiLight);
+  scene.add(new THREE.HemisphereLight(0x9bc4f2, 0x262930, 0.58));
 
   const keyLight = new THREE.DirectionalLight(0xffe8c8, 1.65);
   keyLight.position.copy(sunDir).multiplyScalar(380);
@@ -487,12 +570,11 @@ export function initParadisMapScene(rootEl, navigate) {
   keyLight.shadow.normalBias = 0.08;
   scene.add(keyLight);
 
-  // Rim bounce fill light from cool sky opposite sun
   const fillLight = new THREE.DirectionalLight(0x4c78a8, 0.38);
   fillLight.position.set(-220, 110, -190);
   scene.add(fillLight);
 
-  // --- 2. BLENDER-STYLE PBR TERRAIN (MeshStandardMaterial + PCFSoftShadowMap + onBeforeCompile) ---
+  // --- 2. CANONICAL PARADIS TERRAIN WITH REAL SHADOWS & AGRICULTURAL PLAINS ---
   const terrainUniforms = {
     uTime: { value: 0 },
     uDefcon: { value: 0 },
@@ -507,10 +589,7 @@ export function initParadisMapScene(rootEl, navigate) {
   }
   terrainGeo.computeVertexNormals();
 
-  const terrainMat = new THREE.MeshStandardMaterial({
-    roughness: 0.90,
-    metalness: 0.04,
-  });
+  const terrainMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.04 });
   terrainMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = terrainUniforms.uTime;
     shader.uniforms.uDefcon = terrainUniforms.uDefcon;
@@ -552,27 +631,30 @@ export function initParadisMapScene(rootEl, navigate) {
         float tDet = fbm2(tXZ * 0.09);
         float tSlope = 1.0 - max(vTerrainWorldNorm.y, 0.0);
 
-        // Wet shoreline basalt -> sandy cove -> lush meadow & forest moss -> granite -> snow peaks
+        // Shore -> agricultural pastoral fields inside Rose/Maria -> meadow -> alpine granite -> snow
         vec3 cShore = mix(vec3(0.055, 0.052, 0.048), vec3(0.24, 0.21, 0.16), smoothstep(0.5, 2.2, tH));
-        vec3 cMeadow = mix(vec3(0.075, 0.135, 0.065), vec3(0.155, 0.165, 0.088), fbm2(tXZ * 0.025));
+        vec3 cMeadow = mix(vec3(0.08, 0.145, 0.068), vec3(0.17, 0.18, 0.092), fbm2(tXZ * 0.025));
+        float farmPatch = smoothstep(0.38, 0.62, vnoise(floor(tXZ * 0.095))) * smoothstep(155.0, 125.0, tR) * step(82.0, tR);
+        cMeadow = mix(cMeadow, vec3(0.15, 0.19, 0.09), farmPatch * 0.35);
+
         vec3 cCliff = mix(vec3(0.13, 0.125, 0.12), vec3(0.23, 0.22, 0.21), tDet);
         vec3 cSnow = vec3(0.78, 0.83, 0.89);
 
         vec3 tAlbedo = mix(cShore, cMeadow, smoothstep(1.2, 4.2, tH));
         tAlbedo = mix(tAlbedo, cCliff, smoothstep(0.16, 0.42, tSlope));
-        float snowM = smoothstep(27.0, 40.0, tH + (tDet - 0.5) * 8.0) * (1.0 - smoothstep(0.38, 0.65, tSlope));
+        float snowM = smoothstep(26.0, 39.0, tH + (tDet - 0.5) * 8.0) * (1.0 - smoothstep(0.38, 0.65, tSlope));
         tAlbedo = mix(tAlbedo, cSnow, snowM);
 
-        // Cobblestone royal highway network (Central North-South + East Stohess Road)
-        float nsRoad = 1.0 - smoothstep(1.1, 2.6, abs(tXZ.x - sin(tXZ.y * 0.022) * 16.0 - 7.5));
-        float ewRoad = 1.0 - smoothstep(1.1, 2.6, abs(tXZ.y));
-        float roadMask = max(nsRoad * step(-150.0, tXZ.y) * step(tXZ.y, 165.0), ewRoad * step(-70.0, tXZ.x) * step(tXZ.x, 75.0)) * step(2.0, tH);
+        // Imperial paved road arteries linking N/S/E/W gates into Mitras
+        float nsRoad = 1.0 - smoothstep(1.0, 2.4, abs(tXZ.x - sin(tXZ.y * 0.022) * 14.0 - 6.8));
+        float ewRoad = 1.0 - smoothstep(1.0, 2.4, abs(tXZ.y));
+        float roadMask = max(nsRoad * step(-155.0, tXZ.y) * step(tXZ.y, 162.0), ewRoad * step(-122.0, tXZ.x) * step(tXZ.x, 122.0)) * step(2.0, tH);
         tAlbedo = mix(tAlbedo, vec3(0.22, 0.20, 0.17), roadMask * 0.72);
 
-        // Baked Ambient Occlusion & Contact Shadow along Wall Maria, Rose, and Sina bases
-        float aoM = exp(-pow((tR - 150.0) / 3.0, 2.0));
-        float aoR = exp(-pow((tR - 110.0) / 2.8, 2.0));
-        float aoS = exp(-pow((tR - 70.0) / 2.6, 2.0));
+        // Baked Contact AO along exact 155 / 122 / 80 Wall footprints
+        float aoM = exp(-pow((tR - 155.0) / 3.0, 2.0));
+        float aoR = exp(-pow((tR - 122.0) / 2.8, 2.0));
+        float aoS = exp(-pow((tR - 80.0) / 2.6, 2.0));
         float wallAO = 1.0 - max(max(aoM, aoR), aoS) * 0.48;
         tAlbedo *= wallAO * (0.85 + 0.15 * tDet);
 
@@ -606,7 +688,7 @@ export function initParadisMapScene(rootEl, navigate) {
   terrainMesh.receiveShadow = true;
   scene.add(terrainMesh);
 
-  // --- 3. REAL SHADED OCEAN WITH COASTLINE SEAFOAM ---
+  // --- 3. SHADED ATLANTIC OCEAN + CLIFF FOAM ---
   const oceanUniforms = {
     uTime: terrainUniforms.uTime,
     uSunDir: { value: sunDir },
@@ -641,7 +723,7 @@ export function initParadisMapScene(rootEl, navigate) {
           float foam = smoothstep(0.56, 0.78, w1 * 0.6 + w2 * 0.4) * shallow;
           col = mix(col, vec3(0.60, 0.72, 0.80), foam * 0.48);
           float camDist = length(cameraPosition - vWorldPos);
-          float fogAmt = 1.0 - exp(-pow(camDist * 0.00115, 2.0));
+          float fogAmt = 1.0 - exp(-pow(camDist * 0.00112, 2.0));
           vec3 fogCol = mix(vec3(0.06, 0.10, 0.15), vec3(0.16, 0.03, 0.02), uDefcon);
           col = mix(col, fogCol, clamp(fogAmt, 0.0, 0.94));
           gl_FragColor = vec4(col, 1.0);
@@ -650,203 +732,299 @@ export function initParadisMapScene(rootEl, navigate) {
     })
   );
   oceanMesh.rotation.x = -Math.PI / 2;
-  oceanMesh.position.y = 0.0;
   scene.add(oceanMesh);
 
-  // --- 4. BLENDER-GRADE FORTIFICATIONS: STONE MASONRY WALLS + BUTTRESSES + OUTLYING BASTIONS ---
-  const stoneBump = createStoneBumpTexture(40, 2);
-  const wallStoneMat = new THREE.MeshStandardMaterial({
-    color: 0x7e7a72,
-    bumpMap: stoneBump,
-    bumpScale: 0.48,
-    roughness: 0.86,
-    metalness: 0.08,
+  // --- 4. CANONICAL SMOOTH 50M TITAN-HARDENED WALLS + 12 BAIT DISTRICTS + EXPOSED WALL TITAN ---
+  const hardenedWallBump = createHardenedWallTexture();
+  const stoneBump = createStoneBumpTexture(16, 2);
+
+  // Authentic pale cream-ivory hardened limestone finish (smooth sheer face, no medieval buttress spikes!)
+  const wallHardenedMat = new THREE.MeshStandardMaterial({
+    color: 0xc2b9a7,
+    bumpMap: hardenedWallBump,
+    bumpScale: 0.26,
+    roughness: 0.78,
+    metalness: 0.06,
     side: THREE.DoubleSide,
   });
   const wallTopMat = new THREE.MeshStandardMaterial({
-    color: 0x999389,
-    roughness: 0.78,
-    metalness: 0.1,
+    color: 0xd6cfc2,
+    roughness: 0.72,
+    metalness: 0.08,
     side: THREE.DoubleSide,
   });
 
-  const wallRadii = [150, 110, 70];
+  const wallRadii = [WALL_MARIA_R, WALL_ROSE_R, WALL_SINA_R];
   const dummy = new THREE.Object3D();
 
   wallRadii.forEach((radius, idx) => {
-    const wHeight = 14 - idx * 1.1;
-    // Outer battered curtain wall + inner wall face
-    const outerWall = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.8, radius + 2.2, wHeight, 128, 1, true), wallStoneMat);
-    outerWall.position.y = 4.2 + wHeight * 0.5;
+    const outerWall = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.85, radius + 1.5, WALL_HEIGHT, 160, 1, true), wallHardenedMat);
+    outerWall.position.y = 4.2 + WALL_HEIGHT * 0.5;
     outerWall.castShadow = true;
     outerWall.receiveShadow = true;
     scene.add(outerWall);
 
-    const innerWall = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.8, radius - 1.5, wHeight, 128, 1, true), wallStoneMat);
-    innerWall.position.y = 4.2 + wHeight * 0.5;
+    const innerWall = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.85, radius - 1.3, WALL_HEIGHT, 160, 1, true), wallHardenedMat);
+    innerWall.position.y = 4.2 + WALL_HEIGHT * 0.5;
     innerWall.castShadow = true;
     innerWall.receiveShadow = true;
     scene.add(innerWall);
 
-    const walkDeck = new THREE.Mesh(new THREE.RingGeometry(radius - 0.9, radius + 0.9, 128), wallTopMat);
+    const walkDeck = new THREE.Mesh(new THREE.RingGeometry(radius - 0.9, radius + 0.9, 160), wallTopMat);
     walkDeck.rotation.x = -Math.PI / 2;
-    walkDeck.position.y = 4.2 + wHeight;
+    walkDeck.position.y = 4.2 + WALL_HEIGHT;
     walkDeck.receiveShadow = true;
     scene.add(walkDeck);
 
-    // Subtle sentinel crest line
-    const crestRing = new THREE.Mesh(
-      new THREE.RingGeometry(radius - 0.25, radius + 0.25, 128),
+    // Wall-top Garrison Cannon Track Steel Rail
+    const trackRing = new THREE.Mesh(
+      new THREE.RingGeometry(radius - 0.16, radius + 0.16, 160),
       new THREE.MeshBasicMaterial({
-        color: idx === 0 ? 0xff3b2f : idx === 1 ? 0x38bdf8 : 0xfacc15,
+        color: idx === 0 ? 0xff4d3d : idx === 1 ? 0x38bdf8 : 0xfacc15,
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.65,
         side: THREE.DoubleSide,
       })
     );
-    crestRing.rotation.x = -Math.PI / 2;
-    crestRing.position.y = 4.25 + wHeight;
-    scene.add(crestRing);
+    trackRing.rotation.x = -Math.PI / 2;
+    trackRing.position.y = 4.26 + WALL_HEIGHT;
+    scene.add(trackRing);
 
-    // Protruding semicircular Outlying Gate Bastions (N/S/E/W lore districts!)
+    // 4 Protruding Semi-Circular Bait Districts (N/S/E/W compass gates per Wall = 12 iconic anime districts)
     const angles = [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2];
     angles.forEach((ang) => {
-      const bx = Math.cos(ang) * (radius + 6);
-      const bz = Math.sin(ang) * (radius + 6);
-      const bastion = new THREE.Mesh(new THREE.CylinderGeometry(10, 11.5, wHeight - 1.2, 24, 1, true), wallStoneMat);
-      bastion.position.set(bx, 4.2 + (wHeight - 1.2) * 0.5, bz);
+      const bx = Math.cos(ang) * (radius + 5.5);
+      const bz = Math.sin(ang) * (radius + 5.5);
+      const bastion = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 10.4, WALL_HEIGHT - 0.6, 28, 1, true), wallHardenedMat);
+      bastion.position.set(bx, 4.2 + (WALL_HEIGHT - 0.6) * 0.5, bz);
       bastion.castShadow = true;
       bastion.receiveShadow = true;
       scene.add(bastion);
+
+      const bastionDeck = new THREE.Mesh(new THREE.RingGeometry(8.9, 9.7, 28), wallTopMat);
+      bastionDeck.rotation.x = -Math.PI / 2;
+      bastionDeck.position.set(bx, 4.2 + (WALL_HEIGHT - 0.6), bz);
+      scene.add(bastionDeck);
     });
   });
 
-  // Instanced Buttress Piers wrapping all 3 Walls (216 piers -> 1 draw call!)
-  const pierCount = 72 * 3;
-  const pierGeo = new THREE.BoxGeometry(1.6, 1, 2.8);
-  pierGeo.translate(0, 0.5, 0);
-  const pierInstanced = new THREE.InstancedMesh(pierGeo, wallStoneMat, pierCount);
-  pierInstanced.castShadow = true;
-  pierInstanced.receiveShadow = true;
-  let pIdx = 0;
-  wallRadii.forEach((radius, idx) => {
-    const wHeight = 14 - idx * 1.1;
-    for (let i = 0; i < 72; i++) {
-      const a = (i / 72) * Math.PI * 2;
-      const px = Math.cos(a) * (radius + 1.5);
-      const pz = Math.sin(a) * (radius + 1.5);
-      dummy.position.set(px, 3.8, pz);
-      dummy.rotation.set(0, -a + Math.PI / 2, 0);
-      dummy.scale.set(1, wHeight + 0.8, 1);
-      dummy.updateMatrix();
-      pierInstanced.setMatrixAt(pIdx++, dummy.matrix);
-    }
-  });
-  pierInstanced.instanceMatrix.needsUpdate = true;
-  scene.add(pierInstanced);
+  // ICONIC ANIME DETAILS:
+  // 1) Exposed Wall Titan Face inside Stohess East Wall Sina (80, 0)
+  const wallTitanGroup = new THREE.Group();
+  wallTitanGroup.position.set(WALL_SINA_R + 1.0, 4.2 + WALL_HEIGHT * 0.55, 4.5);
+  wallTitanGroup.rotation.y = Math.PI / 2;
+  const wallNiche = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.5, 0.8), new THREE.MeshStandardMaterial({ color: 0x1e1311, roughness: 0.95 }));
+  const wallTitanFace = new THREE.Mesh(
+    new THREE.SphereGeometry(1.45, 12, 12),
+    new THREE.MeshStandardMaterial({ color: 0xb85845, emissive: 0x3b0c06, roughness: 0.7 })
+  );
+  wallTitanFace.position.z = 0.2;
+  wallTitanGroup.add(wallNiche);
+  wallTitanGroup.add(wallTitanFace);
+  scene.add(wallTitanGroup);
 
-  // Mitras Royal Palace Basilica (Multi-Part Sculpted Architectural Centerpiece)
+  // 2) Shiganshina Wall Maria South Gate Breach Rubble & Armored Titan Charge Debris (0, 155+15)
+  const breachGroup = new THREE.Group();
+  const shigGround = sampleParadisHeight(0, WALL_MARIA_R + 14);
+  const rubbleMat = new THREE.MeshStandardMaterial({ color: 0x9c9487, bumpMap: stoneBump, bumpScale: 0.35, roughness: 0.9 });
+  for (let r = 0; r < 14; r++) {
+    const chunk = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9 + Math.random() * 1.1, 0), rubbleMat);
+    chunk.position.set((Math.random() - 0.5) * 8, shigGround + 0.4, WALL_MARIA_R + 12 + Math.random() * 7);
+    chunk.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    chunk.castShadow = true;
+    breachGroup.add(chunk);
+  }
+  scene.add(breachGroup);
+
+  // 3) Trost District Giant Boulder plugging the Outer Gate (0, 122 + 14.5)
+  const trostY = sampleParadisHeight(0, WALL_ROSE_R + 14);
+  const sealBoulder = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(3.4, 1),
+    new THREE.MeshStandardMaterial({ color: 0x766e64, bumpMap: stoneBump, bumpScale: 0.45, roughness: 0.92 })
+  );
+  sealBoulder.position.set(0, trostY + 2.8, WALL_ROSE_R + 14.5);
+  sealBoulder.castShadow = true;
+  scene.add(sealBoulder);
+
+  // 4) Orvud North Wall Sina Dark Crater Scar where Rod Reiss's 120m Titan exploded (0, -80)
+  const orvudScar = new THREE.Mesh(
+    new THREE.CircleGeometry(7.5, 24),
+    new THREE.MeshBasicMaterial({ color: 0x1a0b08, transparent: true, opacity: 0.65 })
+  );
+  orvudScar.rotation.x = -Math.PI / 2;
+  orvudScar.position.set(0, sampleParadisHeight(0, -WALL_SINA_R) + 0.5, -WALL_SINA_R - 4);
+  scene.add(orvudScar);
+
+  // 5) Mitras Capital Royal Inner Enclosure & Classical Citadel (0, 0)
   const palaceGroup = new THREE.Group();
   const baseY = sampleParadisHeight(0, 0);
-  palaceGroup.position.set(0, baseY - 0.5, 0);
+  palaceGroup.position.set(0, baseY - 0.4, 0);
   scene.add(palaceGroup);
 
-  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(16, 19, 4, 16), wallStoneMat);
-  plinth.position.y = 2;
-  plinth.castShadow = true;
-  plinth.receiveShadow = true;
-  palaceGroup.add(plinth);
+  const innerRoyalWall = new THREE.Mesh(new THREE.CylinderGeometry(21, 21.5, 5.5, 48, 1, true), wallHardenedMat);
+  innerRoyalWall.position.y = 2.75;
+  innerRoyalWall.castShadow = true;
+  innerRoyalWall.receiveShadow = true;
+  palaceGroup.add(innerRoyalWall);
 
-  const hall = new THREE.Mesh(new THREE.CylinderGeometry(9, 10.5, 11, 12), wallStoneMat);
-  hall.position.y = 9;
-  hall.castShadow = true;
-  hall.receiveShadow = true;
-  palaceGroup.add(hall);
+  const royalKeep = new THREE.Mesh(new THREE.BoxGeometry(12, 7.5, 10), wallHardenedMat);
+  royalKeep.position.y = 3.75;
+  royalKeep.castShadow = true;
+  royalKeep.receiveShadow = true;
+  palaceGroup.add(royalKeep);
 
-  const domeMat = new THREE.MeshStandardMaterial({ color: 0x3f4c5e, roughness: 0.45, metalness: 0.45 });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(8.6, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
-  dome.position.y = 14.5;
-  dome.castShadow = true;
-  palaceGroup.add(dome);
+  const slateMat = new THREE.MeshStandardMaterial({ color: 0x3b4858, roughness: 0.55, metalness: 0.25 });
+  const royalKeepRoof = new THREE.Mesh(new THREE.ConeGeometry(8.8, 4.5, 4), slateMat);
+  royalKeepRoof.rotation.y = Math.PI / 4;
+  royalKeepRoof.position.y = 9.7;
+  royalKeepRoof.castShadow = true;
+  palaceGroup.add(royalKeepRoof);
 
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(1.4, 14, 8), domeMat);
-  spire.position.y = 28;
-  spire.castShadow = true;
-  palaceGroup.add(spire);
+  // --- 5. CANON LANDMARKS: YEAGER HOUSE, UTGARD RUINS, CHAPEL, HARBOR PIER & MARLEY STEAMSHIPS ---
+  // Yeager Residence & Basement (-10, 162) in Shiganshina West Canal
+  const yeagerY = sampleParadisHeight(-10, 162);
+  const yeagerHouse = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 2.8), new THREE.MeshStandardMaterial({ color: 0xd1c7b7, roughness: 0.85 }));
+  yeagerHouse.position.set(-10, yeagerY + 1.0, 162);
+  yeagerHouse.castShadow = true;
+  scene.add(yeagerHouse);
+  const yeagerRoof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.8, 4), new THREE.MeshStandardMaterial({ color: 0x853b27, roughness: 0.72 }));
+  yeagerRoof.rotation.y = Math.PI / 4;
+  yeagerRoof.position.set(-10, yeagerY + 3.0, 162);
+  yeagerRoof.castShadow = true;
+  scene.add(yeagerRoof);
 
-  for (let s = 0; s < 4; s++) {
-    const a = (s / 4) * Math.PI * 2 + Math.PI / 4;
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.0, 16, 8), wallStoneMat);
-    tower.position.set(Math.cos(a) * 11.5, 11, Math.sin(a) * 11.5);
-    tower.castShadow = true;
-    tower.receiveShadow = true;
-    palaceGroup.add(tower);
-
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 5.5, 8), domeMat);
-    roof.position.set(Math.cos(a) * 11.5, 21.5, Math.sin(a) * 11.5);
-    roof.castShadow = true;
-    palaceGroup.add(roof);
-  }
-
-  // Hero Landmark Keeps: Utgard Castle Ruins & Execution Harbor Pier
-  const utgardY = sampleParadisHeight(-90, 130);
-  const utgardKeep = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.2, 13, 14), wallStoneMat);
-  utgardKeep.position.set(-90, utgardY + 6, 130);
+  // Utgard Ruined Cylindrical Keep (-78, 114) between Wall Maria & Rose
+  const utgardY = sampleParadisHeight(-78, 114);
+  const utgardKeep = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.9, 10.5, 16, 1, true), wallHardenedMat);
+  utgardKeep.position.set(-78, utgardY + 5.0, 114);
   utgardKeep.castShadow = true;
   utgardKeep.receiveShadow = true;
   scene.add(utgardKeep);
 
-  const pierY = sampleParadisHeight(0, 240);
-  const harborPier = new THREE.Mesh(
-    new THREE.BoxGeometry(8, 3.5, 26),
-    new THREE.MeshStandardMaterial({ color: 0x6b665d, bumpMap: stoneBump, bumpScale: 0.3, roughness: 0.85 })
-  );
-  harborPier.position.set(0, Math.max(2.2, pierY + 1.5), 246);
-  harborPier.castShadow = true;
-  harborPier.receiveShadow = true;
-  scene.add(harborPier);
+  // Historia's Farm Manor & Barn (55, 96)
+  const farmY = sampleParadisHeight(55, 96);
+  const manorBody = new THREE.Mesh(new THREE.BoxGeometry(5.5, 3.0, 4.0), wallHardenedMat);
+  manorBody.position.set(55, farmY + 1.4, 96);
+  manorBody.castShadow = true;
+  scene.add(manorBody);
+  const manorRoof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 2.4, 4), new THREE.MeshStandardMaterial({ color: 0x853b27, roughness: 0.72 }));
+  manorRoof.rotation.y = Math.PI / 4;
+  manorRoof.position.set(55, farmY + 4.1, 96);
+  manorRoof.castShadow = true;
+  scene.add(manorRoof);
 
-  // --- 5. TWO-PART MEDIEVAL HOUSES (PLASTER WALLS + PITCHED GABLE/SLATE ROOFS) ---
+  // Scout Regiment Old Castle HQ (-45, 88)
+  const hqY = sampleParadisHeight(-45, 88);
+  const scoutKeep = new THREE.Mesh(new THREE.BoxGeometry(7.2, 5.0, 7.2), wallHardenedMat);
+  scoutKeep.position.set(-45, hqY + 2.3, 88);
+  scoutKeep.castShadow = true;
+  scene.add(scoutKeep);
+  const scoutRoof = new THREE.Mesh(new THREE.ConeGeometry(5.6, 3.2, 4), slateMat);
+  scoutRoof.rotation.y = Math.PI / 4;
+  scoutRoof.position.set(-45, hqY + 6.3, 88);
+  scoutRoof.castShadow = true;
+  scene.add(scoutRoof);
+
+  // Reiss Underground Chapel Estate (-12, -12)
+  const chapelY = sampleParadisHeight(-12, -12);
+  const chapelSanctuary = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.5, 3.2, 12), wallHardenedMat);
+  chapelSanctuary.position.set(-12, chapelY + 1.5, -12);
+  chapelSanctuary.castShadow = true;
+  scene.add(chapelSanctuary);
+
+  // Southern Cliff Execution Port Pier ("The Wall", 0, 240)
+  const pierY = sampleParadisHeight(0, 240);
+  const pierBase = new THREE.Mesh(
+    new THREE.BoxGeometry(7.5, 7.0, 28),
+    new THREE.MeshStandardMaterial({ color: 0x7a756c, bumpMap: stoneBump, bumpScale: 0.35, roughness: 0.88 })
+  );
+  pierBase.position.set(0, Math.max(2.4, pierY + 1.2), 246);
+  pierBase.castShadow = true;
+  pierBase.receiveShadow = true;
+  scene.add(pierBase);
+
+  // Flowing Central River Ribbon through Mitras -> Ehrmich -> Trost -> Shiganshina -> Ocean
+  const riverPts = [];
+  for (let rz = -155; rz <= 238; rz += 8) {
+    const rx = Math.sin(rz * 0.022) * 14;
+    const ry = Math.max(0.25, sampleParadisHeight(rx, rz) + 1.35);
+    riverPts.push(new THREE.Vector3(rx, ry, rz));
+  }
+  const riverCurve = new THREE.CatmullRomCurve3(riverPts);
+  const riverGeo = new THREE.TubeGeometry(riverCurve, 120, 3.4, 8, false);
+  riverGeo.scale(1, 0.22, 1);
+  const riverWaterMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: terrainUniforms.uTime, uDefcon: terrainUniforms.uDefcon },
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform float uTime; uniform float uDefcon; varying vec2 vUv;
+      ${NOISE_GLSL}
+      void main() {
+        float flow = fbm2(vec2(vUv.x * 24.0 - uTime * 1.4, vUv.y * 5.0));
+        vec3 base = mix(vec3(0.05, 0.19, 0.30), vec3(0.18, 0.05, 0.04), uDefcon);
+        vec3 foam = mix(vec3(0.45, 0.68, 0.82), vec3(0.75, 0.28, 0.12), uDefcon);
+        vec3 col = mix(base, foam, smoothstep(0.55, 0.82, flow) * 0.7);
+        gl_FragColor = vec4(col, 0.88);
+      }
+    `,
+    transparent: true,
+  });
+  scene.add(new THREE.Mesh(riverGeo, riverWaterMat));
+
+  // Stone Arch Bridges + Wooden Refugee Canal Barges
+  [-12, 126, 160].forEach((bz) => {
+    const bx = Math.sin(bz * 0.022) * 14;
+    const by = Math.max(2.5, sampleParadisHeight(bx, bz) + 3.1);
+    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(15, 1.6, 4.8), wallHardenedMat);
+    bridgeDeck.position.set(bx, by, bz);
+    bridgeDeck.castShadow = true;
+    bridgeDeck.receiveShadow = true;
+    scene.add(bridgeDeck);
+  });
+
+  // --- 6. MEDIEVAL PITCHED-ROOF HOUSES ACROSS ALL CANONICAL DISTRICTS ---
   const citiesGroup = new THREE.Group();
   scene.add(citiesGroup);
   const citySpecs = [
-    { x: 0, z: 150, radius: 13, count: 95 },
-    { x: 0, z: 110, radius: 14, count: 110 },
-    { x: 70, z: 0, radius: 14, count: 95 },
-    { x: 0, z: 0, radius: 26, count: 220 },
+    { x: 0, z: WALL_MARIA_R + 4, radius: 11, count: 90 }, // Shiganshina
+    { x: 0, z: WALL_ROSE_R + 4, radius: 11, count: 105 }, // Trost
+    { x: WALL_ROSE_R + 4, z: 0, radius: 9, count: 65 }, // Karanes
+    { x: WALL_SINA_R + 4, z: 0, radius: 10, count: 85 }, // Stohess
+    { x: 0, z: -WALL_SINA_R - 4, radius: 9, count: 60 }, // Orvud
+    { x: 0, z: WALL_SINA_R + 4, radius: 9, count: 60 }, // Ehrmich
+    { x: 0, z: 0, radius: 24, count: 190 }, // Mitras Capital
   ];
   const totalBuildings = citySpecs.reduce((a, b) => a + b.count, 0);
-  const houseBodyGeo = new THREE.BoxGeometry(1.4, 1, 1.4);
+  const houseBodyGeo = new THREE.BoxGeometry(1.3, 1, 1.3);
   houseBodyGeo.translate(0, 0.5, 0);
-  const houseBodyMat = new THREE.MeshStandardMaterial({ color: 0xc8bfb0, bumpMap: stoneBump, bumpScale: 0.18, roughness: 0.78 });
+  const houseBodyMat = new THREE.MeshStandardMaterial({ color: 0xd4cbb8, bumpMap: stoneBump, bumpScale: 0.16, roughness: 0.8 });
   const houseBodyInst = new THREE.InstancedMesh(houseBodyGeo, houseBodyMat, totalBuildings);
   houseBodyInst.castShadow = true;
   houseBodyInst.receiveShadow = true;
 
-  const roofGeo = new THREE.ConeGeometry(1.22, 0.95, 4);
+  const roofGeo = new THREE.ConeGeometry(1.15, 0.92, 4);
   roofGeo.rotateY(Math.PI / 4);
-  roofGeo.translate(0, 0.475, 0);
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, metalness: 0.12 });
+  roofGeo.translate(0, 0.46, 0);
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.08 });
   const houseRoofInst = new THREE.InstancedMesh(roofGeo, roofMat, totalBuildings);
   houseRoofInst.castShadow = true;
   houseRoofInst.receiveShadow = true;
 
-  const terracottaCol = new THREE.Color(0x8c422c);
-  const slateCol = new THREE.Color(0x3f4a59);
-  const mossTileCol = new THREE.Color(0x5b5245);
+  const terracottaCol = new THREE.Color(0x94432a); // Classic AOT orange-terracotta roofs
+  const slateCol = new THREE.Color(0x3f4c5c);
   const houseColor = new THREE.Color();
 
   let bIdx = 0;
   citySpecs.forEach((spec) => {
     for (let i = 0; i < spec.count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const r = 4.5 + Math.sqrt(Math.random()) * spec.radius;
+      const r = 2.8 + Math.sqrt(Math.random()) * spec.radius;
       const bx = spec.x + Math.cos(angle) * r;
       const bz = spec.z + Math.sin(angle) * r;
       const by = sampleParadisHeight(bx, bz);
-      const sx = 0.85 + Math.random() * 0.7;
-      const sz = 0.85 + Math.random() * 0.7;
-      const h = 1.1 + Math.random() * 2.8;
+      const sx = 0.8 + Math.random() * 0.65;
+      const sz = 0.8 + Math.random() * 0.65;
+      const h = 1.0 + Math.random() * 2.4;
       const rotY = Math.random() * Math.PI;
 
       dummy.position.set(bx, by - 0.35, bz);
@@ -856,12 +1034,11 @@ export function initParadisMapScene(rootEl, navigate) {
       houseBodyInst.setMatrixAt(bIdx, dummy.matrix);
 
       dummy.position.set(bx, by - 0.35 + h, bz);
-      dummy.scale.set(sx * 1.08, 0.85 + Math.random() * 0.55, sz * 1.08);
+      dummy.scale.set(sx * 1.08, 0.8 + Math.random() * 0.5, sz * 1.08);
       dummy.updateMatrix();
       houseRoofInst.setMatrixAt(bIdx, dummy.matrix);
 
-      const pick = Math.random();
-      houseColor.copy(pick < 0.58 ? terracottaCol : pick < 0.85 ? slateCol : mossTileCol);
+      houseColor.copy(Math.random() < 0.74 ? terracottaCol : slateCol);
       houseRoofInst.setColorAt(bIdx, houseColor);
       bIdx++;
     }
@@ -872,34 +1049,63 @@ export function initParadisMapScene(rootEl, navigate) {
   citiesGroup.add(houseBodyInst);
   citiesGroup.add(houseRoofInst);
 
-  // --- 6. MULTI-TIERED GIANT REDWOOD TREES (GNARLED TRUNKS + 3-CROWN LAYERED CANOPIES) ---
+  // Warm Flickering Town Windows / Street Lanterns
+  const lanternCount = 340;
+  const lanternPos = new Float32Array(lanternCount * 3);
+  let lIdx = 0;
+  citySpecs.forEach((spec) => {
+    const share = Math.round((spec.count / totalBuildings) * lanternCount);
+    for (let i = 0; i < share && lIdx < lanternCount; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const r = 2.5 + Math.sqrt(Math.random()) * spec.radius;
+      const lx = spec.x + Math.cos(ang) * r;
+      const lz = spec.z + Math.sin(ang) * r;
+      lanternPos[lIdx * 3] = lx;
+      lanternPos[lIdx * 3 + 1] = sampleParadisHeight(lx, lz) + 1.3;
+      lanternPos[lIdx * 3 + 2] = lz;
+      lIdx++;
+    }
+  });
+  const lanternMat = new THREE.PointsMaterial({
+    color: 0xffc164,
+    size: 2.1,
+    map: createSoftGlowTexture(),
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  citiesGroup.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(lanternPos, 3)), lanternMat));
+
+  // --- 7. BROADLEAF GIANT TREES (80m UMBRELLA CANOPIES) + HIGHLAND WOODS ---
   const mountainsGroup = new THREE.Group();
   scene.add(mountainsGroup);
   const barkBump = createBarkBumpTexture();
   const treeClusters = [
-    { x: -120, z: 180, radius: 34, count: 220, minH: 10, maxH: 18 },
-    { x: 140, z: -95, radius: 38, count: 140, minH: 4.5, maxH: 8.5 },
-    { x: -125, z: 65, radius: 28, count: 110, minH: 4.5, maxH: 8.5 },
+    { x: -105, z: 175, radius: 34, count: 210, minH: 13, maxH: 22, isGiant: true }, // Forest of Giant Trees (broadleaf umbrella tops!)
+    { x: 148, z: -85, radius: 36, count: 130, minH: 4.5, maxH: 8.5, isGiant: false },
+    { x: -135, z: 45, radius: 28, count: 100, minH: 4.5, maxH: 8.5, isGiant: false },
   ];
   const treeTotal = treeClusters.reduce((a, b) => a + b.count, 0);
 
-  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.45, 1, 6);
+  const trunkGeo = new THREE.CylinderGeometry(0.26, 0.52, 1, 7);
   trunkGeo.translate(0, 0.5, 0);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3526, bumpMap: barkBump, bumpScale: 0.35, roughness: 0.92 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4636, bumpMap: barkBump, bumpScale: 0.35, roughness: 0.92 });
   const trunksInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeTotal);
   trunksInst.castShadow = true;
   trunksInst.receiveShadow = true;
 
-  const crownGeo = new THREE.ConeGeometry(1.25, 1, 7);
-  crownGeo.translate(0, 0.5, 0);
+  // Umbrella/broadleaf foliage spheres squashed slightly into layered organic canopies
+  const crownGeo = new THREE.DodecahedronGeometry(1.3, 1);
+  crownGeo.scale(1.25, 0.52, 1.25);
   const crownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02 });
-  const crownsInst = new THREE.InstancedMesh(crownGeo, crownMat, treeTotal * 3);
+  const crownsInst = new THREE.InstancedMesh(crownGeo, crownMat, treeTotal * 2);
   crownsInst.castShadow = true;
   crownsInst.receiveShadow = true;
 
-  const pineColA = new THREE.Color(0x1b4528);
-  const pineColB = new THREE.Color(0x275731);
-  const pineColC = new THREE.Color(0x163820);
+  const greenA = new THREE.Color(0x1f4d2c);
+  const greenB = new THREE.Color(0x2c6135);
+  const greenC = new THREE.Color(0x183e22);
 
   let trIdx = 0;
   let crIdx = 0;
@@ -915,21 +1121,19 @@ export function initParadisMapScene(rootEl, navigate) {
 
       dummy.position.set(tx, ty - 0.3, tz);
       dummy.rotation.set(0, rot, 0);
-      dummy.scale.set(0.85 + Math.random() * 0.45, th * 0.72, 0.85 + Math.random() * 0.45);
+      dummy.scale.set(cl.isGiant ? 1.1 : 0.75, th * 0.85, cl.isGiant ? 1.1 : 0.75);
       dummy.updateMatrix();
       trunksInst.setMatrixAt(trIdx++, dummy.matrix);
 
-      // 3 stacked conifer canopy boughs
-      for (let tier = 0; tier < 3; tier++) {
-        const tierFrac = tier / 3;
-        const cWidth = (1.35 - tierFrac * 0.48) * (0.85 + th * 0.05);
-        const cHeight = th * (0.42 - tier * 0.06);
-        dummy.position.set(tx, ty - 0.2 + th * (0.32 + tier * 0.23), tz);
-        dummy.rotation.set(0, rot + tier * 0.9, 0);
-        dummy.scale.set(cWidth, cHeight, cWidth);
+      // 2 Broadleaf Umbrella Crowns perched atop high bare trunk
+      for (let tier = 0; tier < 2; tier++) {
+        const w = (cl.isGiant ? 2.1 : 1.3) * (1 - tier * 0.25);
+        dummy.position.set(tx + (tier - 0.5) * 0.5, ty + th * (0.82 + tier * 0.14), tz + (tier - 0.5) * 0.4);
+        dummy.rotation.set(0, rot + tier * 1.1, 0);
+        dummy.scale.set(w, w * 0.65, w);
         dummy.updateMatrix();
         crownsInst.setMatrixAt(crIdx, dummy.matrix);
-        crownsInst.setColorAt(crIdx, tier === 2 ? pineColB : tier === 1 ? pineColA : pineColC);
+        crownsInst.setColorAt(crIdx, tier === 1 ? greenB : Math.random() > 0.5 ? greenA : greenC);
         crIdx++;
       }
     }
@@ -940,29 +1144,135 @@ export function initParadisMapScene(rootEl, navigate) {
   mountainsGroup.add(trunksInst);
   mountainsGroup.add(crownsInst);
 
-  // --- 7. ODM TRAILS, TITAN SIGNATURES, ARTILLERY & ATMOSPHERIC DUST ---
+  // Coastal Basalt Boulders & Sea Stacks
+  const rockCount = 140;
+  const rockInst = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(2.0, 0),
+    new THREE.MeshStandardMaterial({ color: 0x484b52, bumpMap: stoneBump, bumpScale: 0.3, roughness: 0.92 }),
+    rockCount
+  );
+  rockInst.castShadow = true;
+  rockInst.receiveShadow = true;
+  for (let i = 0; i < rockCount; i++) {
+    const a = (i / rockCount) * Math.PI * 2 + Math.random() * 0.15;
+    const rad = 228 + Math.random() * 32;
+    const rx = Math.cos(a) * rad;
+    const rz = Math.sin(a) * rad;
+    dummy.position.set(rx, Math.max(-0.8, sampleParadisHeight(rx, rz)) + 0.4, rz);
+    dummy.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    dummy.scale.set(0.7 + Math.random() * 1.6, 0.5 + Math.random() * 1.4, 0.7 + Math.random() * 1.5);
+    dummy.updateMatrix();
+    rockInst.setMatrixAt(i, dummy.matrix);
+  }
+  rockInst.instanceMatrix.needsUpdate = true;
+  scene.add(rockInst);
+
+  // --- 8. RAIL-MOUNTED WALL CANNONS + MARLEY STEEL IRONCLADS + RIVER BARGES + SCOUT FLARES ---
+  const cannonCount = 24;
+  const cannonGeo = new THREE.CylinderGeometry(0.28, 0.42, 3.2, 8);
+  cannonGeo.rotateX(Math.PI / 2);
+  cannonGeo.translate(0, 0, 1.3);
+  const cannonInst = new THREE.InstancedMesh(
+    cannonGeo,
+    new THREE.MeshStandardMaterial({ color: 0x262a30, roughness: 0.45, metalness: 0.78 }),
+    cannonCount
+  );
+  cannonInst.castShadow = true;
+  const cannonMeta = [];
+  for (let i = 0; i < cannonCount; i++) {
+    const isOuter = i < 16;
+    const r = isOuter ? WALL_MARIA_R : WALL_ROSE_R;
+    const a = (i / (isOuter ? 16 : 8)) * Math.PI * 2;
+    cannonMeta.push({ x: Math.cos(a) * r, y: 4.8 + WALL_HEIGHT, z: Math.sin(a) * r, baseYaw: -a + Math.PI / 2, phase: i * 0.7 });
+  }
+  scene.add(cannonInst);
+
+  // Marleyan Coal-Fired Steel Steamships / Ironclad Dreadnoughts (Canon Era Naval Tech!)
+  const shipsGroup = new THREE.Group();
+  scene.add(shipsGroup);
+  const ships = [];
+  const steelHullMat = new THREE.MeshStandardMaterial({ color: 0x242930, roughness: 0.52, metalness: 0.72 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0x8f887d, roughness: 0.65, metalness: 0.4 });
+  for (let i = 0; i < 3; i++) {
+    const sGroup = new THREE.Group();
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.6, 10.5), steelHullMat);
+    hull.position.y = 0.8;
+    hull.castShadow = true;
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, 2.8), brassMat);
+    bridge.position.set(0, 2.2, -0.5);
+    const stack1 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 2.6, 8), steelHullMat);
+    stack1.position.set(0, 2.6, 1.8);
+    const stack2 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 2.2, 8), steelHullMat);
+    stack2.position.set(0, 2.4, -2.5);
+    sGroup.add(hull, bridge, stack1, stack2);
+    shipsGroup.add(sGroup);
+    ships.push({ group: sGroup, orbitR: 285 + i * 24, angle: 0.6 + i * 1.4, speed: 0.014 + i * 0.003, phase: i * 1.5 });
+  }
+
+  // Royal Road Convoys + River Evacuation Barges
+  const convoyCount = 10;
+  const convoyInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.1, 0.9, 1.8), new THREE.MeshBasicMaterial({ color: 0xffd166 }), convoyCount);
+  const convoyMeta = [];
+  for (let i = 0; i < convoyCount; i++) {
+    convoyMeta.push({ isRiver: i < 4, isNS: i >= 4 && i < 8, prog: i / convoyCount, speed: 0.016 + Math.random() * 0.01 });
+  }
+  scene.add(convoyInst);
+
+  // Drifting Highland Cloud Wisps + Green/Red Survey Corps Smoke Flares
+  const cloudsGroup = new THREE.Group();
+  scene.add(cloudsGroup);
+  const glowTex = createSoftGlowTexture();
+  const cloudSprites = [];
+  for (let i = 0; i < 16; i++) {
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xb8cde0, transparent: true, opacity: 0.09, depthWrite: false }));
+    spr.position.set((Math.random() - 0.5) * 420, 62 + Math.random() * 30, (Math.random() - 0.5) * 420);
+    spr.scale.set(95 + Math.random() * 75, 42 + Math.random() * 28, 1);
+    cloudsGroup.add(spr);
+    cloudSprites.push({ spr, speedX: 1.8 + Math.random() * 2.0 });
+  }
+
   const odmTrailsGroup = new THREE.Group();
   scene.add(odmTrailsGroup);
   const odmOrbs = [];
-  function createOdmTrail(sx, sz, ex, ez) {
-    const startVec = new THREE.Vector3(sx, sampleParadisHeight(sx, sz) + 4, sz);
-    const endVec = new THREE.Vector3(ex, sampleParadisHeight(ex, ez) + 4, ez);
+  function createOdmTrail(sx, sz, ex, ez, col = 0x22c55e) {
+    const startVec = new THREE.Vector3(sx, sampleParadisHeight(sx, sz) + 12, sz);
+    const endVec = new THREE.Vector3(ex, sampleParadisHeight(ex, ez) + 12, ez);
     const mid = startVec.clone().lerp(endVec, 0.5);
     mid.y += 28;
     const curve = new THREE.QuadraticBezierCurve3(startVec, mid, endVec);
     odmTrailsGroup.add(
-      new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 32, 0.4, 6, false),
-        new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.5 })
-      )
+      new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.4, 6, false), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.48 }))
     );
     const orb = new THREE.Mesh(new THREE.SphereGeometry(1.3, 10, 10), new THREE.MeshBasicMaterial({ color: 0x86efac }));
     odmTrailsGroup.add(orb);
     odmOrbs.push({ curve, orb, progress: Math.random(), speed: 0.005 + Math.random() * 0.003 });
   }
-  createOdmTrail(-40, 80, -120, 180);
-  createOdmTrail(-120, 180, 0, 150);
+  createOdmTrail(-45, 88, -105, 175); // Scout HQ -> Giant Forest
+  createOdmTrail(-105, 175, 0, WALL_MARIA_R); // Giant Forest -> Shiganshina
+  createOdmTrail(WALL_ROSE_R, 0, WALL_SINA_R, 0, 0x38bdf8); // Karanes -> Stohess
 
+  // Survey Corps Smoke Flares (Green formation signal & Red Titan warning plumes)
+  const flarePositions = [
+    { x: -105, z: 175, col: 0x22c55e },
+    { x: -65, z: 195, col: 0xff2a2a },
+    { x: 52, z: 205, col: 0xff2a2a },
+  ];
+  flarePositions.forEach((fp) => {
+    const fy = sampleParadisHeight(fp.x, fp.z);
+    const colCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(fp.x, fy + 2, fp.z),
+      new THREE.Vector3(fp.x + 2, fy + 18, fp.z - 2),
+      new THREE.Vector3(fp.x + 5, fy + 34, fp.z - 4),
+    ]);
+    odmTrailsGroup.add(
+      new THREE.Mesh(
+        new THREE.TubeGeometry(colCurve, 16, 0.75, 6, false),
+        new THREE.MeshBasicMaterial({ color: fp.col, transparent: true, opacity: 0.42 })
+      )
+    );
+  });
+
+  // Exterior Pure Titans roaming South & SW outside Wall Maria
   const titanSwarms = new THREE.Group();
   scene.add(titanSwarms);
   const titanSwarmsList = [];
@@ -982,10 +1292,8 @@ export function initParadisMapScene(rootEl, navigate) {
     titanSwarms.add(swarmGroup);
     titanSwarmsList.push({ group: swarmGroup, speed });
   }
-  createTitanSwarm(-55, 225, 12, 0.04);
-  createTitanSwarm(65, 215, 14, 0.05);
-
-  const glowTex = createSoftGlowTexture();
+  createTitanSwarm(-55, 212, 12, 0.04);
+  createTitanSwarm(60, 206, 14, 0.05);
 
   const artillerySparksGroup = new THREE.Group();
   scene.add(artillerySparksGroup);
@@ -1005,8 +1313,8 @@ export function initParadisMapScene(rootEl, navigate) {
     const toggleEl = q('toggle-artillery');
     if (!toggleEl || !toggleEl.checked) return;
     const angle = Math.random() * Math.PI * 2;
-    const startX = Math.cos(angle) * 110;
-    const startZ = Math.sin(angle) * 110;
+    const startX = Math.cos(angle) * WALL_ROSE_R;
+    const startZ = Math.sin(angle) * WALL_ROSE_R;
     for (let i = 0; i < 5; i++) {
       const sIdx = Math.floor(Math.random() * sparkCount);
       const pos = sparks.geometry.attributes.position.array;
@@ -1032,7 +1340,7 @@ export function initParadisMapScene(rootEl, navigate) {
   );
   embersGroup.add(embersMesh);
 
-  // --- 8. GROUNDED INTEL NODES & LABELS ---
+  // --- 9. GROUNDED CANON LABELS & INTEL NODES ---
   const labelsContainer = q('labels-container');
   labelsContainer.innerHTML = '';
   const mapLabels = [];
@@ -1044,9 +1352,14 @@ export function initParadisMapScene(rootEl, navigate) {
     mapLabels.push({ el, pos: position, lastOpacity: -1 });
   }
 
-  create3DLabel('WALL MARIA', new THREE.Vector3(150, 22, 0), 'text-[var(--radar-red)] text-xs tracking-widest opacity-85');
-  create3DLabel('WALL ROSE', new THREE.Vector3(110, 20, 0), 'text-[#38bdf8] text-xs tracking-widest opacity-85');
-  create3DLabel('WALL SINA', new THREE.Vector3(70, 18, 0), 'text-yellow-400 text-xs tracking-widest opacity-85');
+  create3DLabel('WALL MARIA (480km)', new THREE.Vector3(WALL_MARIA_R, 22, 0), 'text-[var(--radar-red)] text-xs tracking-widest opacity-85');
+  create3DLabel('WALL ROSE (380km)', new THREE.Vector3(WALL_ROSE_R, 21, -24), 'text-[#38bdf8] text-xs tracking-widest opacity-85');
+  create3DLabel('WALL SINA (250km)', new THREE.Vector3(-WALL_SINA_R, 21, 0), 'text-yellow-400 text-xs tracking-widest opacity-85');
+  create3DLabel('MITRAS CAPITAL', new THREE.Vector3(0, baseY + 18, 0), 'text-amber-200 text-xs tracking-widest opacity-90');
+  create3DLabel('UTOPIA DISTRICT', new THREE.Vector3(0, 22, -WALL_ROSE_R), 'text-sky-200/70 text-[10px] tracking-widest');
+  create3DLabel('KROLVA DISTRICT', new THREE.Vector3(-WALL_ROSE_R, 22, 0), 'text-sky-200/70 text-[10px] tracking-widest');
+  create3DLabel('EHRMICH DISTRICT', new THREE.Vector3(0, 22, WALL_SINA_R), 'text-amber-200/70 text-[10px] tracking-widest');
+  create3DLabel('YARCKEL DISTRICT', new THREE.Vector3(-WALL_SINA_R, 22, -16), 'text-amber-200/70 text-[10px] tracking-widest');
 
   const nodes = [];
   const nodeGroup = new THREE.Group();
@@ -1074,10 +1387,7 @@ export function initParadisMapScene(rootEl, navigate) {
     basePulse.position.y = -9.5;
 
     const node = new THREE.Group();
-    node.add(beam);
-    node.add(core);
-    node.add(shell);
-    node.add(basePulse);
+    node.add(beam, core, shell, basePulse);
     node.position.set(data.x, nodeY, data.z);
     node.userData = data;
 
@@ -1090,7 +1400,7 @@ export function initParadisMapScene(rootEl, navigate) {
     create3DLabel(`[ ${data.name.toUpperCase()} ]`, new THREE.Vector3(data.x, nodeY + 8, data.z), 'text-white text-[11px] opacity-85 tracking-widest');
   });
 
-  // --- 9. TOGGLES, DEFCON & CAMERA INTERACTIONS ---
+  // --- 10. TOGGLES, DEFCON & CAMERA INTERACTIONS ---
   const tRadar = q('toggle-radar');
   const tTitans = q('toggle-titans');
   const tWeather = q('toggle-weather');
@@ -1213,13 +1523,14 @@ export function initParadisMapScene(rootEl, navigate) {
     q('hud-title').textContent = data.name;
     const statusEl = q('hud-status');
     statusEl.textContent = 'STATUS: ' + data.status;
-    if (data.status.includes('DESTROYED') || data.status.includes('CAVED') || data.status.includes('RUINED')) {
+    if (data.status.includes('DESTROYED') || data.status.includes('COLLAPSED') || data.status.includes('RUINED')) {
       statusEl.className = 'bg-gray-700 text-white px-2 py-1 text-xs font-bold tracking-widest uppercase';
     } else if (
       data.status.includes('RECOVERED') ||
-      data.status.includes('SECURE') ||
+      data.status.includes('SEALED') ||
       data.status.includes('OPERATIONAL') ||
-      data.status.includes('ACTIVE')
+      data.status.includes('ACTIVE') ||
+      data.status.includes('SECURED')
     ) {
       statusEl.className = 'bg-emerald-500 text-black px-2 py-1 text-xs font-bold tracking-widest uppercase';
     } else {
@@ -1270,6 +1581,8 @@ export function initParadisMapScene(rootEl, navigate) {
     q('data-panel').classList.remove('active');
     clearInterval(typeInterval);
     hudDesc.innerHTML = '';
+    gsap.to(camera.position, { x: 130, y: 185, z: 325, duration: 1.4, ease: 'power3.inOut' });
+    gsap.to(controls.target, { x: 0, y: 6, z: 10, duration: 1.4, ease: 'power3.inOut' });
   };
   closePanelBtn.addEventListener('click', onClosePanel);
 
@@ -1292,15 +1605,80 @@ export function initParadisMapScene(rootEl, navigate) {
 
   const clock = new THREE.Clock();
   const tempV = new THREE.Vector3();
+  const animDummy = new THREE.Object3D();
   let animId = null;
 
   function animate() {
     animId = requestAnimationFrame(animate);
+    const delta = Math.min(clock.getDelta(), 0.05);
     const elapsedTime = clock.getElapsedTime();
+
+    if (introFinished && !isUserInteracting && !selectedNode) {
+      const rotAng = delta * 0.028;
+      const dx = camera.position.x - controls.target.x;
+      const dz = camera.position.z - controls.target.z;
+      camera.position.x = controls.target.x + dx * Math.cos(rotAng) - dz * Math.sin(rotAng);
+      camera.position.z = controls.target.z + dx * Math.sin(rotAng) + dz * Math.cos(rotAng);
+    }
+
     controls.update();
 
     terrainUniforms.uTime.value = elapsedTime * (isDefcon1 ? 1.8 : 1.0);
     if (cinemaPass) cinemaPass.uniforms.uTime.value = elapsedTime;
+    lanternMat.opacity = 0.52 + 0.18 * Math.sin(elapsedTime * 3.1);
+
+    for (let i = 0; i < cannonCount; i++) {
+      const cm = cannonMeta[i];
+      animDummy.position.set(cm.x, cm.y, cm.z);
+      animDummy.rotation.set(0.08, cm.baseYaw + Math.sin(elapsedTime * 0.45 + cm.phase) * 0.28, 0);
+      animDummy.scale.set(1, 1, 1);
+      animDummy.updateMatrix();
+      cannonInst.setMatrixAt(i, animDummy.matrix);
+    }
+    cannonInst.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < ships.length; i++) {
+      const sh = ships[i];
+      sh.angle += delta * sh.speed;
+      const sx = Math.cos(sh.angle) * sh.orbitR;
+      const sz = Math.sin(sh.angle) * sh.orbitR;
+      sh.group.position.set(sx, 0.15 + Math.sin(elapsedTime * 1.6 + sh.phase) * 0.35, sz);
+      sh.group.rotation.y = -sh.angle;
+      sh.group.rotation.z = Math.sin(elapsedTime * 1.4 + sh.phase) * 0.05;
+    }
+
+    for (let i = 0; i < convoyCount; i++) {
+      const cv = convoyMeta[i];
+      cv.prog = (cv.prog + delta * cv.speed) % 1;
+      if (cv.isRiver) {
+        const rz = -75 + cv.prog * 245;
+        const rx = Math.sin(rz * 0.022) * 14;
+        const ry = Math.max(0.5, sampleParadisHeight(rx, rz) + 1.5);
+        animDummy.position.set(rx, ry, rz);
+        animDummy.rotation.set(0, 0, 0);
+      } else if (cv.isNS) {
+        const cz = -150 + cv.prog * 310;
+        const cx = Math.sin(cz * 0.022) * 14 + 6.8;
+        const cy = sampleParadisHeight(cx, cz);
+        animDummy.position.set(cx, Math.max(1.2, cy + 0.6), cz);
+        animDummy.rotation.set(0, 0, 0);
+      } else {
+        const cx = -115 + cv.prog * 230;
+        const cy = sampleParadisHeight(cx, 0);
+        animDummy.position.set(cx, Math.max(1.2, cy + 0.6), 0);
+        animDummy.rotation.set(0, Math.PI / 2, 0);
+      }
+      animDummy.scale.set(1, 1, 1);
+      animDummy.updateMatrix();
+      convoyInst.setMatrixAt(i, animDummy.matrix);
+    }
+    convoyInst.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < cloudSprites.length; i++) {
+      const cs = cloudSprites[i];
+      cs.spr.position.x += delta * cs.speedX;
+      if (cs.spr.position.x > 260) cs.spr.position.x = -260;
+    }
 
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i];
@@ -1398,6 +1776,8 @@ export function initParadisMapScene(rootEl, navigate) {
     defconBtn.removeEventListener('click', onDefconClick);
     closePanelBtn.removeEventListener('click', onClosePanel);
     focusBtn.removeEventListener('click', onFocusClick);
+    controls.removeEventListener('start', onCtrlStart);
+    controls.removeEventListener('end', onCtrlEnd);
     window.removeEventListener('mousemove', onMouseMove);
     window.removeEventListener('click', onMouseClick);
     window.removeEventListener('resize', onResize);
@@ -1410,7 +1790,7 @@ export function initParadisMapScene(rootEl, navigate) {
     }
     renderer.dispose();
     if (audioCtx) {
-      audioCtx.close().catch(() => {});
+      audioCtx.close().catch(() => { });
     }
   };
 }

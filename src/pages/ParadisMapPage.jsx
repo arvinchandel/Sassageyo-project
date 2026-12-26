@@ -1,24 +1,59 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, useCallback, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import MapSwitcherBar from '../components/MapSwitcherBar';
+import MapErrorBoundary from '../components/paradis/MapErrorBoundary';
+import QualityController from '../components/paradis/QualityController';
+import ParadisScene from '../components/paradis/ParadisScene';
 import { usePageTitle } from '../hooks/usePageTitle';
-import { initParadisMapScene } from '../scripts/paradisMapScene';
 import '../styles/map-switcher.css';
 import '../styles/paradis-map.css';
 
 export default function ParadisMapPage() {
   usePageTitle('Tactical Map | Paradis Island Command');
   const rootRef = useRef(null);
+  const fpsRef = useRef(null);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (!rootRef.current) return undefined;
-    return initParadisMapScene(rootRef.current, navigate);
-  }, [navigate]);
+  const [qualityTier, setQualityTier] = useState(() => {
+    const param = new URLSearchParams(window.location.search).get('quality');
+    return param === 'ULTRA' || param === 'BALANCED' || param === 'LITE' ? param : 'BALANCED';
+  });
+  const [autoDowngraded, setAutoDowngraded] = useState(false);
+  const [workerReady, setWorkerReady] = useState(false);
+  const [resetKey, setResetKey] = useState(0);
+
+  const handleSwitchTier = useCallback((nextTier, isAuto = false, forceReset = false) => {
+    setQualityTier(nextTier);
+    setAutoDowngraded(Boolean(isAuto));
+    if (forceReset) setResetKey((k) => k + 1);
+  }, []);
 
   return (
     <div ref={rootRef} className="page-paradis-map">
-      <div id="map-container"></div>
+      <MapErrorBoundary
+        onSwitchLite={() => handleSwitchTier('LITE', false, true)}
+        onRetry={() => handleSwitchTier(qualityTier, false, true)}
+      >
+        <Suspense
+          fallback={
+            <div className="paradis-boot-banner">
+              <span className="paradis-boot-dot" />
+              <span>INITIALIZING ORBITAL TELEMETRY // ERODING TOPOGRAPHY...</span>
+            </div>
+          }
+        >
+          <ParadisScene
+            rootRef={rootRef}
+            navigate={navigate}
+            qualityTier={qualityTier}
+            onSwitchTier={handleSwitchTier}
+            fpsRef={fpsRef}
+            onWorkerReady={setWorkerReady}
+            resetKey={resetKey}
+          />
+        </Suspense>
+      </MapErrorBoundary>
+
       <div id="labels-container"></div>
       <div id="crt-overlay" className="crt-overlay"></div>
       <div id="target-reticle"></div>
@@ -48,7 +83,7 @@ export default function ParadisMapPage() {
       </div>
 
       {/* Toggle & Threat Filter Controls */}
-      <div className="ui-layer tactical-glass absolute bottom-32 left-8 p-4 interactive text-xs tracking-widest space-y-2 shadow-2xl">
+      <div className="ui-layer tactical-glass absolute bottom-52 left-8 p-4 interactive text-xs tracking-widest space-y-2 shadow-2xl">
         <p className="text-sky-300 font-bold border-b border-white/15 pb-2 mb-2">&gt; TACTICAL LAYER FILTERS</p>
         <label className="flex items-center gap-2 cursor-pointer hover:text-white transition">
           <input type="checkbox" id="toggle-radar" defaultChecked className="accent-[var(--radar-red)]" /> RADAR SWEEP
@@ -73,12 +108,19 @@ export default function ParadisMapPage() {
         </label>
       </div>
 
-      {/* Sector Grid Coordinates & Instructions */}
+      {/* Sector Grid Coordinates, Instructions & Quality Controller */}
       <div className="ui-layer tactical-glass absolute bottom-8 left-8 text-[11px] tracking-widest text-slate-300/85 p-3">
         <p className="mb-1 text-amber-300 font-bold">&gt; SECTOR: PARADIS-01 // RELIEF ACTIVE</p>
         <p>&gt; LEFT CLICK + DRAG to Rotate Camera</p>
         <p>&gt; SCROLL WHEEL to Zoom</p>
         <p>&gt; CLICK GLOWING NODES for Tactical Intel</p>
+        <QualityController
+          qualityTier={qualityTier}
+          onChangeTier={(tier) => handleSwitchTier(tier, false)}
+          fpsRef={fpsRef}
+          workerReady={workerReady}
+          autoDowngraded={autoDowngraded}
+        />
       </div>
 
       <div id="data-panel" className="ui-layer interactive tech-border">

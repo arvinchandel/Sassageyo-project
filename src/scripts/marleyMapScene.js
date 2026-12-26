@@ -4,6 +4,17 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import {
+  fbm2D,
+  smoothstepJS,
+  TERRAIN_NOISE_GLSL,
+  RAYLEIGH_SKY_GLSL,
+  createBiomeSplatTextures,
+  createWeatheredConcretePBR,
+  createRoofPBR,
+  buildErodedHeightfield,
+} from './terrainPbrUtils.js';
 
 const mapData = [
   {
@@ -68,6 +79,53 @@ const mapData = [
   },
 ];
 
+// Deterministic PRNG for reproducible architectural scatter & fleet layouts
+function createSeededRng(seedStart = 42197) {
+  let s = seedStart >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+// Marley Tactical Aerial Color Grading & Subtle Threat Vignette Pass
+const MarleyCinemaShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uDefcon: { value: 0.0 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform float uDefcon;
+    varying vec2 vUv;
+    void main() {
+      vec2 uv = vUv;
+      vec2 d = uv - 0.5;
+      float r2 = dot(d, d);
+      float shift = (0.0007 + uDefcon * 0.0014) * r2;
+      float r = texture2D(tDiffuse, uv + vec2(shift, 0.0)).r;
+      float g = texture2D(tDiffuse, uv).g;
+      float b = texture2D(tDiffuse, uv - vec2(shift, 0.0)).b;
+      vec3 col = vec3(r, g, b);
+      float scan = sin(uv.y * 540.0 + uTime * 1.8) * 0.008;
+      col -= scan;
+      float vig = clamp(1.0 - r2 * (0.48 + uDefcon * 0.24), 0.26, 1.0);
+      col *= vig;
+      col = mix(col, col * vec3(1.10, 0.88, 0.86), uDefcon * 0.35);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }
+  `,
+};
+
 export function initMarleyMapScene(rootEl, navigate) {
   const q = (id) => rootEl.querySelector(`#${id}`);
   const timeouts = [];
@@ -98,29 +156,118 @@ export function initMarleyMapScene(rootEl, navigate) {
 
   const container = q('map-container');
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x010408, 0.0017);
+  scene.background = new THREE.Color(0x0c1926);
+  scene.fog = new THREE.FogExp2(0x132436, 0.00072);
 
-  const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 2000);
+  const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 2400);
   camera.position.set(-80, 280, 320);
   camera.lookAt(0, 0, 0);
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(dpr);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.06;
+  renderer.outputEncoding = THREE.sRGBEncoding;
   container.appendChild(renderer.domElement);
+
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const disposableGeos = [];
+  const disposableMats = [];
+  const disposableTexs = [];
+  const trackGeo = (g) => {
+    disposableGeos.push(g);
+    return g;
+  };
+  const trackMat = (m) => {
+    disposableMats.push(m);
+    return m;
+  };
+
+  // --- RAYLEIGH SKY DOME + ONE-TIME PMREM IBL ENVIRONMENT ---
+  const sunDir = new THREE.Vector3(0.45, 0.36, -0.52).normalize();
+  const skyUniforms = {
+    uSunDir: { value: sunDir },
+    uDefcon: { value: 0.0 },
+  };
+  const skyMat = trackMat(
+    new THREE.ShaderMaterial({
+      uniforms: skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        ${RAYLEIGH_SKY_GLSL}
+        void main() {
+          vec3 col = evalRayleighSky(vDir, uSunDir, uDefcon);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    })
+  );
+  const skyMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(1700, 32, 20)), skyMat);
+  scene.add(skyMesh);
+
+  let envRenderTarget = null;
+  try {
+    const pmremGen = new THREE.PMREMGenerator(renderer);
+    pmremGen.compileEquirectangularShader();
+    const iblScene = new THREE.Scene();
+    const iblSkyGeo = new THREE.SphereGeometry(50, 24, 16);
+    const iblSkyMesh = new THREE.Mesh(iblSkyGeo, skyMat);
+    iblScene.add(iblSkyMesh);
+    envRenderTarget = pmremGen.fromScene(iblScene, 0.04, 0.1, 200);
+    scene.environment = envRenderTarget.texture;
+    iblSkyGeo.dispose();
+    pmremGen.dispose();
+  } catch {
+    envRenderTarget = null;
+  }
+
+  // --- NATURAL ATMOSPHERIC LIGHTING & TIGHTLY BOUNDED 2048x2048 SHADOWS ---
+  const hemiLight = new THREE.HemisphereLight(0x94bbe2, 0x3b4432, 0.56);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.9);
+  keyLight.position.set(340, 270, -280);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.normalBias = 0.06;
+  keyLight.shadow.camera.left = -460;
+  keyLight.shadow.camera.right = 460;
+  keyLight.shadow.camera.top = 460;
+  keyLight.shadow.camera.bottom = -460;
+  keyLight.shadow.camera.near = 25;
+  keyLight.shadow.camera.far = 1150;
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0x6c9bd8, 0.44);
+  rimLight.position.set(-340, 150, 290);
+  scene.add(rimLight);
 
   let composer = null;
   let bloomPass = null;
+  let cinemaPass = null;
   try {
     const renderScene = new RenderPass(scene, camera);
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.45, 0.35, 0.82);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.34, 0.38, 0.86);
+    cinemaPass = new ShaderPass(MarleyCinemaShader);
     composer = new EffectComposer(renderer);
     composer.setPixelRatio(dpr);
     composer.addPass(renderScene);
     composer.addPass(bloomPass);
+    composer.addPass(cinemaPass);
   } catch {
     composer = null;
   }
@@ -135,69 +282,43 @@ export function initMarleyMapScene(rootEl, navigate) {
   controls.maxDistance = 1000;
 
   const gridHelper = new THREE.GridHelper(1400, 70, 0x0077ff, 0x002255);
-  gridHelper.position.y = -2;
+  gridHelper.position.y = -2.2;
+  gridHelper.material.transparent = true;
+  gridHelper.material.opacity = 0.16;
   scene.add(gridHelper);
 
   // Smooth Gradient Radar Sweep Shader
-  const sweepGeo = new THREE.CircleGeometry(1200, 64);
-  const sweepMat = new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(0x00ffff) }, uTime: { value: 0 } },
-    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `
-      uniform vec3 uColor;
-      uniform float uTime;
-      varying vec2 vUv;
-      void main() {
-        vec2 uv = vUv - vec2(0.5);
-        float dist = length(uv);
-        float angle = atan(uv.y, uv.x);
-        float normA = (angle + 3.14159265) / 6.2831853;
-        float sweep = fract(normA + uTime * 0.14);
-        float beam = smoothstep(0.0, 0.12, sweep) * (1.0 - smoothstep(0.115, 0.12, sweep));
-        beam *= smoothstep(0.5, 0.44, dist);
-        gl_FragColor = vec4(uColor, beam * 0.22);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+  const sweepGeo = trackGeo(new THREE.CircleGeometry(1200, 64));
+  const sweepMat = trackMat(
+    new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(0x00ffff) }, uTime: { value: 0 } },
+      vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          vec2 uv = vUv - vec2(0.5);
+          float dist = length(uv);
+          float angle = atan(uv.y, uv.x);
+          float normA = (angle + 3.14159265) / 6.2831853;
+          float sweep = fract(normA + uTime * 0.14);
+          float beam = smoothstep(0.0, 0.12, sweep) * (1.0 - smoothstep(0.115, 0.12, sweep));
+          beam *= smoothstep(0.5, 0.44, dist);
+          gl_FragColor = vec4(uColor, beam * 0.22);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
   const radarSweep = new THREE.Mesh(sweepGeo, sweepMat);
   radarSweep.rotation.x = -Math.PI / 2;
-  radarSweep.position.y = -1;
+  radarSweep.position.y = -0.35;
   scene.add(radarSweep);
 
-  // 3D Marley Landmass
-  const landGeo = new THREE.PlaneGeometry(1000, 1400, 50, 70);
-  landGeo.rotateX(-Math.PI / 2);
-  landGeo.translate(-150, -3, 0);
-  const landPos = landGeo.attributes.position;
-  for (let i = 0; i < landPos.count; i++) {
-    const x = landPos.getX(i);
-    const z = landPos.getZ(i);
-    let elevation = Math.sin(x * 0.02) * Math.cos(z * 0.02) * 15 + Math.sin(x * 0.005) * 20;
-    if (x > 280) elevation = -20;
-    landPos.setY(i, elevation);
-  }
-  landGeo.computeVertexNormals();
-  const landMesh = new THREE.Mesh(landGeo, new THREE.MeshBasicMaterial({ color: 0x031a36, wireframe: true, transparent: true, opacity: 0.8 }));
-  scene.add(landMesh);
-
-  // Geographical Features
-  const mountainGroup = new THREE.Group();
-  scene.add(mountainGroup);
-  const mtMat = new THREE.MeshBasicMaterial({ color: 0x0088ff, wireframe: true, transparent: true, opacity: 0.72 });
-  for (let m = 0; m < 15; m++) {
-    const mx = -280 + m * 25 + Math.random() * 15;
-    const mz = -400 + m * 55 + Math.random() * 30;
-    const height = 25 + Math.random() * 35;
-    const mtGeo = new THREE.ConeGeometry(18, height, 4);
-    const mountain = new THREE.Mesh(mtGeo, mtMat);
-    mountain.position.set(mx, height / 2, mz);
-    mountain.rotation.y = Math.random() * Math.PI;
-    mountainGroup.add(mountain);
-  }
-
+  // --- PRE-COMPUTED PROCEDURAL + HYDRAULICALLY ERODED MARLEY HEIGHTFIELD ---
   const riverPoints = [
     new THREE.Vector3(-100, 4, -450),
     new THREE.Vector3(-50, 1, -200),
@@ -206,47 +327,420 @@ export function initMarleyMapScene(rootEl, navigate) {
     new THREE.Vector3(250, -2, 400),
   ];
   const riverCurve = new THREE.CatmullRomCurve3(riverPoints);
-  const riverGeo = new THREE.TubeGeometry(riverCurve, 80, 2.5, 8, false);
-  const riverMat = new THREE.MeshBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.85 });
+  const riverSamples = riverCurve.getPoints(72);
+
+  function distToPolylineXZ(x, z, pts) {
+    let minD = 9999;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = pts[i].x;
+      const az = pts[i].z;
+      const bx = pts[i + 1].x;
+      const bz = pts[i + 1].z;
+      const abx = bx - ax;
+      const abz = bz - az;
+      const apx = x - ax;
+      const apz = z - az;
+      const lenSq = abx * abx + abz * abz || 1;
+      const t = Math.max(0, Math.min(1, (apx * abx + apz * abz) / lenSq));
+      const cx = ax + abx * t;
+      const cz = az + abz * t;
+      const d = Math.hypot(x - cx, z - cz);
+      if (d < minD) minD = d;
+    }
+    return minD;
+  }
+
+  function getMarleyCoastX(z) {
+    return 268 + Math.sin(z * 0.0085) * 28 + Math.cos(z * 0.021) * 14 - smoothstepJS(190, 320, z) * 42;
+  }
+
+  function getMarleyProtectMask(x, z) {
+    const flatZone = (cx, cz, r, floorVal = 0.04) => {
+      const d = Math.hypot(x - cx, z - cz);
+      return smoothstepJS(r * 0.45, r, d) * (1 - floorVal) + floorVal;
+    };
+    let mask = 1.0;
+    mask = Math.min(mask, flatZone(0, 0, 74, 0.02)); // Liberio internment district & plaza
+    mask = Math.min(mask, flatZone(50, 50, 48, 0.05)); // Marley Capital civic sector
+    mask = Math.min(mask, flatZone(-60, -40, 46, 0.05)); // Old Quarter
+    mask = Math.min(mask, flatZone(120, 80, 48, 0.03)); // Warrior HQ
+    mask = Math.min(mask, flatZone(250, -120, 44, 0.02)); // Port of Acirfa docks
+    mask = Math.min(mask, flatZone(-180, 220, 48, 0.02)); // Odiha Harbor & airfield
+    mask = Math.min(mask, flatZone(-250, -180, 34, 0.06)); // Fort Slava fortress crown
+    return mask;
+  }
+
+  function sampleMarleyBaseHeight(x, z) {
+    const coastX = getMarleyCoastX(z);
+    // Eastern Ocean drop-off + Odiha southern bay embayment
+    const bayMask = Math.exp(-Math.pow((x + 175) / 85, 2) - Math.pow((z - 335) / 85, 2));
+    const inlandDist = coastX - x - bayMask * 95;
+    const continentMask = smoothstepJS(-24, 58, inlandDist);
+
+    // Distant Paradis Island outcrop around (550, 0)
+    const pdx = (x - 550) / 76;
+    const pdz = z / 108;
+    const pdDist = Math.hypot(pdx, pdz);
+    const paradisIsland = smoothstepJS(1.08, 0.42, pdDist);
+
+    // Mainland plains rolling hills
+    const macro = (fbm2D(x * 0.0042 + 7.4, z * 0.0042 - 3.1) - 0.35) * 18;
+    const micro = (fbm2D(x * 0.017 - 1.9, z * 0.017 + 4.8) - 0.45) * 4.6;
+    let h = -5.2 + continentMask * (7.2 + Math.max(0, macro) + micro);
+
+    // Northern / Western Marley alpine cordillera + Fort Slava strategic massif
+    const northWestMassif = smoothstepJS(-35, -360, z) * smoothstepJS(40, -240, x) + smoothstepJS(-230, -560, x) * 0.72;
+    if (northWestMassif > 0.01) {
+      const r1 = 1.0 - Math.abs(fbm2D(x * 0.0075 + 2.3, z * 0.0075 + 1.1) * 2.0 - 1.0);
+      const r2 = 1.0 - Math.abs(fbm2D(x * 0.016 - 5.1, z * 0.016 + 3.4) * 2.0 - 1.0);
+      h += Math.min(1.25, northWestMassif) * (r1 * r1 * 48 + r2 * 14) * continentMask;
+    }
+
+    // Elevated plateau for Fort Slava (-250, -180)
+    const dSlava = Math.hypot(x + 250, z + 180);
+    if (dSlava < 70) {
+      const slavaPlateau = smoothstepJS(70, 22, dSlava);
+      h = THREE.MathUtils.lerp(h, 24.5, slavaPlateau * 0.85);
+    }
+
+    // Flatten Harbor/City urban plains softly so coastlines meet Acirfa (-120) & Odiha (+220) cleanly
+    const flattenTo = (cx, cz, radius, targetY, strength) => {
+      const d = Math.hypot(x - cx, z - cz);
+      if (d < radius) {
+        const w = smoothstepJS(radius, radius * 0.35, d) * strength;
+        h = THREE.MathUtils.lerp(h, targetY, w);
+      }
+    };
+    flattenTo(0, 0, 72, 2.2, 0.92);
+    flattenTo(50, 50, 48, 3.0, 0.82);
+    flattenTo(-60, -40, 48, 3.2, 0.82);
+    flattenTo(120, 80, 48, 3.8, 0.9);
+    flattenTo(250, -120, 46, 1.4, 0.9);
+    flattenTo(-180, 220, 48, 1.6, 0.9);
+
+    // Paradis Island mountain silhouette on the Eastern Ocean horizon
+    if (paradisIsland > 0.01) {
+      const pRidge = 1.0 - Math.abs(fbm2D(x * 0.024 + 9.2, z * 0.024 - 6.7) * 2.0 - 1.0);
+      const paradisElev = 2.0 + paradisIsland * (10.5 + pRidge * 18.0);
+      h = Math.max(h, paradisElev);
+    }
+
+    // Liberio River bed channel carving across mainland
+    const dRiver = distToPolylineXZ(x, z, riverSamples);
+    if (dRiver < 24 && inlandDist > -8) {
+      const groove = smoothstepJS(24, 3.5, dRiver);
+      h -= groove * 3.8;
+    }
+
+    return h;
+  }
+
+  const TERRAIN_SPAN = 1400;
+  const { sampleHeight, sampleNormal, erosionTex } = buildErodedHeightfield({
+    gridSize: 256,
+    spanX: TERRAIN_SPAN,
+    spanZ: TERRAIN_SPAN,
+    offsetX: 0,
+    offsetZ: 0,
+    sampleBaseHeight: sampleMarleyBaseHeight,
+    getProtectMask: getMarleyProtectMask,
+    droplets: 11000,
+    maxSteps: 26,
+    seaThreshold: -0.6,
+    maxNormH: 76,
+  });
+  disposableTexs.push(erosionTex);
+
+  // --- SINGLE-SHADER PBR TEXTURE SPLATTING + RAYLEIGH DISTANCE HAZE ---
+  const { grassTex, dirtTex, rockTex, snowTex } = createBiomeSplatTextures(maxAniso);
+  disposableTexs.push(grassTex, dirtTex, rockTex, snowTex);
+
+  const terrainUniforms = {
+    uGrassTex: { value: grassTex },
+    uDirtTex: { value: dirtTex },
+    uRockTex: { value: rockTex },
+    uSnowTex: { value: snowTex },
+    uErosionTex: { value: erosionTex },
+    uSunDir: { value: sunDir },
+    uDefcon: { value: 0.0 },
+    uTerrainSpan: { value: TERRAIN_SPAN },
+  };
+
+  const terrainMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.9,
+      metalness: 0.02,
+    })
+  );
+
+  terrainMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, terrainUniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vWorldPos;
+         varying vec3 vWorldNorm;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vec4 wpTerrain = modelMatrix * vec4(transformed, 1.0);
+         vWorldPos = wpTerrain.xyz;
+         vWorldNorm = normalize(mat3(modelMatrix) * normal);`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         ${TERRAIN_NOISE_GLSL}
+         uniform sampler2D uGrassTex;
+         uniform sampler2D uDirtTex;
+         uniform sampler2D uRockTex;
+         uniform sampler2D uSnowTex;
+         uniform sampler2D uErosionTex;
+         uniform vec3 uSunDir;
+         uniform float uDefcon;
+         uniform float uTerrainSpan;
+         varying vec3 vWorldPos;
+         varying vec3 vWorldNorm;
+         vec4 triplanarRock(vec3 p, vec3 n) {
+           vec3 an = abs(n);
+           an = pow(an, vec3(4.0));
+           an /= max(an.x + an.y + an.z, 0.0001);
+           vec4 tx = texture2D(uRockTex, p.zy * 0.042);
+           vec4 ty = texture2D(uRockTex, p.xz * 0.042);
+           vec4 tz = texture2D(uRockTex, p.xy * 0.042);
+           return tx * an.x + ty * an.y + tz * an.z;
+         }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `
+         vec2 eUv = clamp((vWorldPos.xz + uTerrainSpan * 0.5) / uTerrainSpan, 0.001, 0.999);
+         vec3 ero = texture2D(uErosionTex, eUv).rgb;
+         float flowW = ero.g;
+         float concavity = ero.b;
+         float slope = 1.0 - clamp(vWorldNorm.y, 0.0, 1.0);
+         float macro = fbm2(vWorldPos.xz * 0.014);
+
+         vec2 uvGrass = vWorldPos.xz * 0.055;
+         vec2 uvDirt = vWorldPos.xz * 0.068;
+         vec2 uvSnow = vWorldPos.xz * 0.05;
+
+         vec3 cGrass = texture2D(uGrassTex, uvGrass).rgb * (0.86 + 0.24 * macro);
+         vec3 cDirt = texture2D(uDirtTex, uvDirt).rgb;
+         vec3 cRock = triplanarRock(vWorldPos, normalize(vWorldNorm)).rgb;
+         vec3 cSnow = texture2D(uSnowTex, uvSnow).rgb;
+
+         // Liberio <-> Fort Slava military supply corridor roadbed
+         vec2 railA = vec2(0.0, 0.0);
+         vec2 railB = vec2(-250.0, -180.0);
+         vec2 ab = railB - railA;
+         float rt = clamp(dot(vWorldPos.xz - railA, ab) / dot(ab, ab), 0.0, 1.0);
+         float distRail = length(vWorldPos.xz - (railA + ab * rt));
+         float roadMask = 1.0 - smoothstep(4.5, 13.0, distRail);
+
+         // Coastal limestone beach belt near waterline
+         float beachMask = (1.0 - smoothstep(0.0, 2.6, vWorldPos.y)) * smoothstep(-3.0, -0.4, vWorldPos.y);
+         float dirtW = clamp(smoothstep(0.14, 0.34, slope) * 0.55 + flowW * 0.65 + smoothstep(0.58, 0.85, macro) * 0.35 + roadMask * 0.9, 0.0, 1.0);
+         float rockW = smoothstep(0.32, 0.56, slope + (macro - 0.5) * 0.14);
+         float snowW = smoothstep(28.0, 44.0, vWorldPos.y + (macro - 0.5) * 7.0) * (1.0 - smoothstep(0.45, 0.72, slope));
+
+         vec3 splatCol = mix(cGrass, cDirt, dirtW);
+         splatCol = mix(splatCol, cRock, rockW);
+         splatCol = mix(splatCol, vec3(0.68, 0.63, 0.52), beachMask * 0.78);
+         splatCol = mix(splatCol, cSnow, snowW);
+
+         float gullyAO = mix(1.0, 0.68, clamp((concavity - 0.48) * 1.8, 0.0, 1.0) * 0.85 + flowW * 0.42);
+         splatCol *= gullyAO;
+
+         float snowFactor = snowW;
+         diffuseColor.rgb *= splatCol;
+        `
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         roughnessFactor = mix(0.92, 0.72, clamp(flowW * 0.4 + snowFactor * 0.6, 0.0, 1.0));`
+      )
+      .replace(
+        '#include <fog_fragment>',
+        `#include <fog_fragment>
+         float distAerial = length(cameraPosition - vWorldPos);
+         float aerial = 1.0 - exp(-distAerial * 0.00078);
+         vec3 hazeCol = mix(vec3(0.34, 0.46, 0.60), vec3(0.38, 0.10, 0.07), uDefcon);
+         gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeCol, aerial * 0.64);`
+      );
+  };
+
+  // --- 3x3 FRUSTUM-CULLED GEOMETRY LOD CLIPMAP TILES ---
+  const terrainGroup = new THREE.Group();
+  scene.add(terrainGroup);
+  const terrainLods = [];
+  const tempNorm = new THREE.Vector3();
+
+  function buildTerrainTileGeo(tileSize, offsetX, offsetZ, segs) {
+    const geo = new THREE.PlaneGeometry(tileSize, tileSize, segs, segs);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const norm = geo.attributes.normal;
+    for (let i = 0; i < pos.count; i++) {
+      const wx = pos.getX(i) + offsetX;
+      const wz = pos.getZ(i) + offsetZ;
+      pos.setY(i, sampleHeight(wx, wz));
+      sampleNormal(wx, wz, tempNorm);
+      norm.setXYZ(i, tempNorm.x, tempNorm.y, tempNorm.z);
+    }
+    pos.needsUpdate = true;
+    norm.needsUpdate = true;
+    geo.computeBoundingSphere();
+    return trackGeo(geo);
+  }
+
+  const tileSpan = TERRAIN_SPAN / 3;
+  const tileSegs = [96, 48, 22];
+  const tileDistances = [0, 420, 760];
+  for (let tz = -1; tz <= 1; tz++) {
+    for (let tx = -1; tx <= 1; tx++) {
+      const cx = tx * tileSpan;
+      const cz = tz * tileSpan;
+      const lod = new THREE.LOD();
+      lod.position.set(cx, 0, cz);
+      for (let lvl = 0; lvl < tileSegs.length; lvl++) {
+        const g = buildTerrainTileGeo(tileSpan, cx, cz, tileSegs[lvl]);
+        const mesh = new THREE.Mesh(g, terrainMat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = true;
+        lod.addLevel(mesh, tileDistances[lvl]);
+      }
+      terrainGroup.add(lod);
+      terrainLods.push(lod);
+    }
+  }
+
+  // --- LIBERIO WATERWAY / RIVER SHADER ---
+  const riverPointsElevated = riverCurve.getPoints(48).map((p) => {
+    const h = sampleHeight(p.x, p.z);
+    return new THREE.Vector3(p.x, Math.max(-1.05, h + 0.55), p.z);
+  });
+  const elevatedRiverCurve = new THREE.CatmullRomCurve3(riverPointsElevated);
+  const riverGeo = trackGeo(new THREE.TubeGeometry(elevatedRiverCurve, 84, 3.2, 8, false));
+  riverGeo.scale(1, 0.28, 1);
+
+  const oceanUniforms = {
+    uTime: { value: 0 },
+    uSunDir: { value: sunDir },
+    uDefcon: { value: 0.0 },
+  };
+
+  const riverMat = trackMat(
+    new THREE.ShaderMaterial({
+      uniforms: oceanUniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        ${TERRAIN_NOISE_GLSL}
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform float uDefcon;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        void main() {
+          float flow = fbm2(vec2(vWorldPos.x * 0.14, vWorldPos.z * 0.14 - uTime * 0.9));
+          vec3 baseCol = mix(vec3(0.05, 0.22, 0.34), vec3(0.14, 0.44, 0.58), flow);
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          float spec = pow(max(dot(normalize(uSunDir + viewDir), vec3(0.0, 1.0, 0.0)), 0.0), 48.0);
+          vec3 col = baseCol + vec3(0.9, 0.85, 0.72) * spec * 0.65;
+          col = mix(col, vec3(0.28, 0.08, 0.06), uDefcon * 0.32);
+          float dCam = length(cameraPosition - vWorldPos);
+          float fogA = 1.0 - exp(-dCam * 0.00072);
+          col = mix(col, mix(vec3(0.32, 0.44, 0.58), vec3(0.36, 0.10, 0.07), uDefcon), fogA * 0.58);
+          gl_FragColor = vec4(col, 0.84);
+        }
+      `,
+    })
+  );
   const riverMesh = new THREE.Mesh(riverGeo, riverMat);
   scene.add(riverMesh);
 
-  // GPU Vertex-Displaced 3D Ocean (Zero per-frame CPU buffer upload!)
-  const oceanUniforms = { uTime: { value: 0 } };
-  const oceanGeo = new THREE.PlaneGeometry(600, 1400, 32, 72);
+  // --- SHADED EASTERN OCEAN & HARBOR SEA SHADER ---
+  const oceanGeo = trackGeo(new THREE.PlaneGeometry(1400, 1400, 128, 128));
   oceanGeo.rotateX(-Math.PI / 2);
-  oceanGeo.translate(550, -2, 0);
-  const oceanMat = new THREE.ShaderMaterial({
-    uniforms: oceanUniforms,
-    wireframe: true,
-    transparent: true,
-    vertexShader: `
-      uniform float uTime;
-      varying float vWave;
-      void main() {
-        vec3 pos = position;
-        float w = sin(pos.x * 0.03 + uTime * 1.4) * 2.5 + cos(pos.z * 0.025 + uTime * 1.1) * 2.5;
-        pos.y += w;
-        vWave = w;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying float vWave;
-      void main() {
-        float crest = smoothstep(-3.0, 4.0, vWave);
-        vec3 col = mix(vec3(0.0, 0.07, 0.18), vec3(0.0, 0.45, 0.72), crest);
-        gl_FragColor = vec4(col, 0.72);
-      }
-    `,
-  });
+  oceanGeo.translate(0, -1.2, 0);
+  const oceanMat = trackMat(
+    new THREE.ShaderMaterial({
+      uniforms: oceanUniforms,
+      vertexShader: `
+        ${TERRAIN_NOISE_GLSL}
+        uniform float uTime;
+        varying vec3 vWorldPos;
+        varying float vWave;
+        void main() {
+          vec3 p = position;
+          float w = sin(p.x * 0.045 + uTime * 1.15) * 0.32 + cos(p.z * 0.038 - uTime * 0.95) * 0.28;
+          p.y += w;
+          vWave = w;
+          vec4 wp = modelMatrix * vec4(p, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        ${TERRAIN_NOISE_GLSL}
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform float uDefcon;
+        varying vec3 vWorldPos;
+        varying float vWave;
+        void main() {
+          vec2 uv = vWorldPos.xz * 0.042;
+          float n1 = fbm2(uv + vec2(uTime * 0.18, uTime * 0.11));
+          float n2 = fbm2(uv * 2.1 - vec2(uTime * 0.24, -uTime * 0.15));
+          vec3 nrm = normalize(vec3((n1 - 0.5) * 0.42, 1.0, (n2 - 0.5) * 0.42));
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          float fres = pow(1.0 - max(dot(viewDir, nrm), 0.0), 3.6);
+          vec3 deepCol = mix(vec3(0.025, 0.085, 0.15), vec3(0.06, 0.02, 0.025), uDefcon * 0.55);
+          vec3 shallowCol = mix(vec3(0.06, 0.22, 0.30), vec3(0.16, 0.06, 0.05), uDefcon * 0.5);
+          vec3 skyRefl = mix(vec3(0.28, 0.46, 0.66), vec3(0.40, 0.14, 0.10), uDefcon);
+          vec3 col = mix(deepCol, shallowCol, clamp(n1 * 0.7 + vWave * 0.35, 0.0, 1.0));
+          col = mix(col, skyRefl, fres * 0.62);
+          float spec = pow(max(dot(reflect(-uSunDir, nrm), viewDir), 0.0), 64.0);
+          col += mix(vec3(1.0, 0.88, 0.68), vec3(1.0, 0.45, 0.25), uDefcon) * spec * 0.75;
+          float dist = length(cameraPosition - vWorldPos);
+          float aerial = 1.0 - exp(-dist * 0.00078);
+          vec3 hazeCol = mix(vec3(0.34, 0.46, 0.60), vec3(0.38, 0.10, 0.07), uDefcon);
+          col = mix(col, hazeCol, aerial * 0.68);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    })
+  );
   const ocean = new THREE.Mesh(oceanGeo, oceanMat);
   scene.add(ocean);
 
-  const coastPoints = [new THREE.Vector3(280, 0, -700), new THREE.Vector3(280, 0, 700)];
+  // Coastal Hydrographic Border Line matching Marley shoreline contour
+  const coastPts = [];
+  for (let z = -680; z <= 680; z += 24) {
+    coastPts.push(new THREE.Vector3(getMarleyCoastX(z) - 8, 0.2, z));
+  }
   const coastLine = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints(coastPoints),
-    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, linewidth: 2 })
+    trackGeo(new THREE.BufferGeometry().setFromPoints(coastPts)),
+    trackMat(new THREE.LineBasicMaterial({ color: 0x99d6ff, transparent: true, opacity: 0.28 }))
   );
   scene.add(coastLine);
 
@@ -260,42 +754,222 @@ export function initMarleyMapScene(rootEl, navigate) {
     labelsContainer.appendChild(el);
     mapLabels.push({ el, pos: position, lastOpacity: -1 });
   }
-  create3DLabel('THE EASTERN OCEAN >>', new THREE.Vector3(450, 10, 0), 'text-[#00ffff] text-xl font-bold tracking-[0.4em] opacity-40');
-  create3DLabel('MARLEYAN CONTINENT', new THREE.Vector3(-300, 10, 0), 'text-[#0077ff] text-3xl font-bold tracking-[0.5em] opacity-40');
+  create3DLabel('THE EASTERN OCEAN >>', new THREE.Vector3(410, 12, -160), 'text-[#00ffff] text-xl font-bold tracking-[0.4em] opacity-40');
+  create3DLabel('MARLEYAN CONTINENT', new THREE.Vector3(-320, 32, 40), 'text-[#0077ff] text-3xl font-bold tracking-[0.5em] opacity-40');
 
-  // InstancedMesh Cities
-  function createInstancedCity(x, z, count, boxWidth, boxHeightMax, boxColor) {
-    const group = new THREE.Group();
-    const geo = new THREE.BoxGeometry(boxWidth, 1, boxWidth);
-    geo.translate(0, 0.5, 0);
-    const mat = new THREE.MeshBasicMaterial({ color: boxColor, wireframe: true, transparent: true, opacity: 0.85 });
-    const instancedMesh = new THREE.InstancedMesh(geo, mat, count);
-    const dummy = new THREE.Object3D();
+  // --- SHARED PBR MATERIALS FOR MARLEYAN ARCHITECTURE & MODELS ---
+  const wallPBR = createWeatheredConcretePBR(14, 1.5);
+  disposableTexs.push(wallPBR.map, wallPBR.normalMap, wallPBR.roughnessMap);
+  const concreteMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: wallPBR.map,
+      normalMap: wallPBR.normalMap,
+      roughnessMap: wallPBR.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.05,
+    })
+  );
+  // Dedicated material per InstancedMesh to avoid Three.js r128 instanceColor shader-cache mismatch
+  const cityWallMat = trackMat(concreteMat.clone());
+  const internmentWallMat = trackMat(concreteMat.clone());
 
-    for (let i = 0; i < count; i++) {
-      const px = (Math.random() - 0.5) * 120;
-      const pz = (Math.random() - 0.5) * 120;
-      const h = 1 + Math.random() * boxHeightMax;
-      dummy.position.set(px, 0, pz);
-      dummy.scale.set(1, h, 1);
-      dummy.updateMatrix();
-      instancedMesh.setMatrixAt(i, dummy.matrix);
+  const roofPBR = createRoofPBR(2, 2);
+  disposableTexs.push(roofPBR.normalMap, roofPBR.roughnessMap);
+  const roofMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      normalMap: roofPBR.normalMap,
+      roughnessMap: roofPBR.roughnessMap,
+      roughness: 0.72,
+      metalness: 0.08,
+    })
+  );
+
+  const darkSteelMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x3a434d,
+      normalMap: wallPBR.normalMap,
+      roughness: 0.44,
+      metalness: 0.78,
+    })
+  );
+  const hullSteelMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x5c6672,
+      normalMap: wallPBR.normalMap,
+      roughness: 0.48,
+      metalness: 0.72,
+    })
+  );
+  const airshipFabricMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd8dce2,
+      normalMap: roofPBR.normalMap,
+      roughness: 0.62,
+      metalness: 0.16,
+    })
+  );
+  const brassArmorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x8f7448,
+      roughness: 0.42,
+      metalness: 0.72,
+    })
+  );
+
+  // --- TWO-PART PBR INSTANCED MARLEYAN CITIES (GROUNDED ON ERODED TERRAIN) ---
+  const rng = createSeededRng(7331);
+  const citySpecs = [
+    { x: 0, z: 0, count: 145, w: 2.6, hMax: 5.5, spread: 96, internment: true }, // Liberio Internment Zone
+    { x: 50, z: 50, count: 95, w: 4.8, hMax: 12.5, spread: 108, internment: false }, // Liberio Main Capital
+    { x: -60, z: -40, count: 105, w: 4.5, hMax: 10.5, spread: 106, internment: false }, // Western Quarter
+    { x: -250, z: -180, count: 48, w: 3.8, hMax: 8.5, spread: 72, internment: false }, // Slava Garrison Houses
+    { x: 120, z: 80, count: 72, w: 4.2, hMax: 9.5, spread: 92, internment: false }, // Warrior Cantonment
+    { x: 245, z: -120, count: 88, w: 4.4, hMax: 10.0, spread: 84, internment: false }, // Port of Acirfa
+    { x: -180, z: 220, count: 80, w: 4.0, hMax: 8.8, spread: 88, internment: false }, // Odiha Harbor Town
+  ];
+  const totalBuildings = citySpecs.reduce((acc, s) => acc + s.count, 0);
+
+  const wallUnitGeo = trackGeo(new THREE.BoxGeometry(1, 1, 1));
+  wallUnitGeo.translate(0, 0.5, 0);
+  const roofUnitGeo = trackGeo(new THREE.ConeGeometry(0.76, 0.72, 4));
+  roofUnitGeo.rotateY(Math.PI / 4);
+  roofUnitGeo.translate(0, 0.36, 0);
+
+  const cityWallsInst = new THREE.InstancedMesh(wallUnitGeo, cityWallMat, totalBuildings);
+  const cityRoofsInst = new THREE.InstancedMesh(roofUnitGeo, roofMat, totalBuildings);
+  cityWallsInst.castShadow = true;
+  cityWallsInst.receiveShadow = true;
+  cityRoofsInst.castShadow = true;
+  cityRoofsInst.receiveShadow = true;
+
+  const buildingDummy = new THREE.Object3D();
+  const roofDummy = new THREE.Object3D();
+  const tmpColor = new THREE.Color();
+  let bIdx = 0;
+
+  citySpecs.forEach((spec) => {
+    for (let i = 0; i < spec.count; i++) {
+      const px = spec.x + (rng() - 0.5) * spec.spread;
+      const pz = spec.z + (rng() - 0.5) * spec.spread;
+      const baseH = sampleHeight(px, pz);
+      const bw = spec.w * (0.75 + rng() * 0.65);
+      const bd = spec.w * (0.75 + rng() * 0.65);
+      const bh = 2.0 + rng() * spec.hMax;
+      const yaw = Math.floor(rng() * 4) * (Math.PI / 2) + (rng() - 0.5) * 0.14;
+      const groundY = baseH < -0.4 ? -0.4 : baseH;
+
+      buildingDummy.position.set(px, groundY - 0.4, pz);
+      buildingDummy.rotation.set(0, yaw, 0);
+      buildingDummy.scale.set(bw, bh, bd);
+      buildingDummy.updateMatrix();
+      cityWallsInst.setMatrixAt(bIdx, buildingDummy.matrix);
+
+      if (spec.internment) {
+        tmpColor.setHex(0x887968).offsetHSL((rng() - 0.5) * 0.04, 0, (rng() - 0.5) * 0.08);
+      } else {
+        tmpColor.setHex(0xd2cbc0).offsetHSL((rng() - 0.5) * 0.03, 0, (rng() - 0.5) * 0.08);
+      }
+      cityWallsInst.setColorAt(bIdx, tmpColor);
+
+      roofDummy.position.set(px, groundY - 0.4 + bh, pz);
+      roofDummy.rotation.set(0, yaw, 0);
+      roofDummy.scale.set(bw * 1.06, Math.max(1.2, bw * 0.6), bd * 1.06);
+      roofDummy.updateMatrix();
+      cityRoofsInst.setMatrixAt(bIdx, roofDummy.matrix);
+
+      if (spec.internment) {
+        tmpColor.setHex(rng() > 0.4 ? 0x5c463c : 0x454a52);
+      } else {
+        tmpColor.setHex(rng() > 0.35 ? 0x8d4332 : 0x3b4856);
+      }
+      cityRoofsInst.setColorAt(bIdx, tmpColor);
+      bIdx++;
     }
-    instancedMesh.instanceMatrix.needsUpdate = true;
-    group.add(instancedMesh);
-    group.position.set(x, 0, z);
-    scene.add(group);
+  });
+  cityWallsInst.instanceMatrix.needsUpdate = true;
+  if (cityWallsInst.instanceColor) cityWallsInst.instanceColor.needsUpdate = true;
+  cityRoofsInst.instanceMatrix.needsUpdate = true;
+  if (cityRoofsInst.instanceColor) cityRoofsInst.instanceColor.needsUpdate = true;
+  scene.add(cityWallsInst);
+  scene.add(cityRoofsInst);
+
+  // --- LIBERIO INTERNMENT ZONE BRICK PERIMETER WALL & FORT SLAVA / ACIRFA / ODIHA LANDMARKS ---
+  const landmarksGroup = new THREE.Group();
+  scene.add(landmarksGroup);
+
+  // Liberio Internment Wall Ring (radius 48)
+  const wallSegCount = 24;
+  const internmentWallGeo = trackGeo(new THREE.BoxGeometry(11.5, 4.2, 1.6));
+  const internmentWallInst = new THREE.InstancedMesh(internmentWallGeo, internmentWallMat, wallSegCount);
+  internmentWallInst.castShadow = true;
+  internmentWallInst.receiveShadow = true;
+  for (let i = 0; i < wallSegCount; i++) {
+    const ang = (i / wallSegCount) * Math.PI * 2;
+    const wx = Math.cos(ang) * 48;
+    const wz = Math.sin(ang) * 48;
+    const wy = sampleHeight(wx, wz);
+    buildingDummy.position.set(wx, wy + 1.8, wz);
+    buildingDummy.rotation.set(0, -ang + Math.PI / 2, 0);
+    buildingDummy.scale.set(1, i % 6 === 0 ? 1.45 : 1.0, 1);
+    buildingDummy.updateMatrix();
+    internmentWallInst.setMatrixAt(i, buildingDummy.matrix);
   }
+  internmentWallInst.instanceMatrix.needsUpdate = true;
+  landmarksGroup.add(internmentWallInst);
 
-  createInstancedCity(0, 0, 150, 2.5, 5, 0xff0044);
-  createInstancedCity(50, 50, 90, 6, 15, 0x00ffff);
-  createInstancedCity(-60, -40, 110, 6, 12, 0x00ffff);
-  createInstancedCity(-250, -180, 70, 5, 10, 0x00ffff);
-  createInstancedCity(150, 100, 80, 5, 12, 0x00ffff);
-  createInstancedCity(250, -150, 100, 6, 14, 0x00ffff);
-  createInstancedCity(-180, 220, 90, 5, 10, 0x00ffff);
+  // Fort Slava Mountain Citadel (-250, -180)
+  const slavaBaseY = sampleHeight(-250, -180);
+  const slavaCitadel = new THREE.Group();
+  slavaCitadel.position.set(-250, slavaBaseY, -180);
+  const slavaKeep = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(16, 20, 10, 8)), concreteMat);
+  slavaKeep.position.y = 5;
+  slavaKeep.castShadow = true;
+  slavaKeep.receiveShadow = true;
+  const slavaDome = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(11, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2)), darkSteelMat);
+  slavaDome.position.y = 10;
+  slavaDome.castShadow = true;
+  const slavaRing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(46, 5.5, 46)), concreteMat);
+  slavaRing.position.y = 2.6;
+  slavaRing.castShadow = true;
+  slavaRing.receiveShadow = true;
+  slavaCitadel.add(slavaKeep, slavaDome, slavaRing);
+  landmarksGroup.add(slavaCitadel);
 
-  // Instanced Farmlands (220 fields -> 1 draw call!)
+  // Port of Acirfa Concrete Piers & Naval Cranes (250, -120)
+  const acirfaPierGroup = new THREE.Group();
+  const acirfaY = Math.max(0.2, sampleHeight(250, -120));
+  for (let p = 0; p < 3; p++) {
+    const pier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(36, 2.2, 5.5)), concreteMat);
+    pier.position.set(274, acirfaY - 0.5, -134 + p * 14);
+    pier.castShadow = true;
+    pier.receiveShadow = true;
+    acirfaPierGroup.add(pier);
+    const crane = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2, 9, 2)), darkSteelMat);
+    crane.position.set(264, acirfaY + 4, -134 + p * 14);
+    crane.castShadow = true;
+    acirfaPierGroup.add(crane);
+  }
+  landmarksGroup.add(acirfaPierGroup);
+
+  // Odiha Harbor Seaplane Hangar & Slipway (-180, 220)
+  const odihaY = sampleHeight(-180, 220);
+  const odihaHangar = new THREE.Group();
+  odihaHangar.position.set(-180, odihaY, 220);
+  const hangarArch = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(8.5, 8.5, 22, 16, 1, false, 0, Math.PI)), hullSteelMat);
+  hangarArch.rotation.z = Math.PI / 2;
+  hangarArch.rotation.y = Math.PI / 2;
+  hangarArch.position.y = 1.5;
+  hangarArch.castShadow = true;
+  hangarArch.receiveShadow = true;
+  const slipway = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(16, 1.4, 24)), concreteMat);
+  slipway.position.set(0, -0.4, 18);
+  slipway.rotation.x = 0.08;
+  slipway.receiveShadow = true;
+  odihaHangar.add(hangarArch, slipway);
+  landmarksGroup.add(odihaHangar);
+
+  // --- PBR AGRICULTURAL FARMLANDS (GROUNDED INSTANCED MESH) ---
   const farmCenters = [
     [-150, 50, 40],
     [-200, 150, 50],
@@ -304,70 +978,129 @@ export function initMarleyMapScene(rootEl, navigate) {
     [-50, -250, 60],
   ];
   const totalFarms = farmCenters.reduce((a, b) => a + b[2], 0);
-  const farmGeo = new THREE.PlaneGeometry(1, 1);
-  farmGeo.rotateX(-Math.PI / 2);
-  const farmMat = new THREE.MeshBasicMaterial({ color: 0x00ff66, wireframe: true, transparent: true, opacity: 0.45 });
+  const farmGeo = trackGeo(new THREE.BoxGeometry(1, 0.35, 1));
+  const farmMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      normalMap: roofPBR.normalMap,
+      roughness: 0.92,
+      metalness: 0.0,
+    })
+  );
   const farmInstanced = new THREE.InstancedMesh(farmGeo, farmMat, totalFarms);
+  farmInstanced.receiveShadow = true;
   const farmDummy = new THREE.Object3D();
+  const upVec = new THREE.Vector3(0, 1, 0);
+  const slopeNorm = new THREE.Vector3();
   let fIdx = 0;
   farmCenters.forEach(([fx, fz, count]) => {
     for (let i = 0; i < count; i++) {
-      const w = 15 + Math.random() * 25;
-      const d = 15 + Math.random() * 25;
-      farmDummy.position.set(fx + (Math.random() - 0.5) * 150, 0.5, fz + (Math.random() - 0.5) * 150);
+      const px = fx + (rng() - 0.5) * 150;
+      const pz = fz + (rng() - 0.5) * 150;
+      const fy = sampleHeight(px, pz);
+      const w = 14 + rng() * 22;
+      const d = 14 + rng() * 22;
+      farmDummy.position.set(px, fy + 0.12, pz);
+      sampleNormal(px, pz, slopeNorm);
+      farmDummy.quaternion.setFromUnitVectors(upVec, slopeNorm);
+      farmDummy.rotateY((rng() - 0.5) * 0.45);
       farmDummy.scale.set(w, 1, d);
       farmDummy.updateMatrix();
-      farmInstanced.setMatrixAt(fIdx++, farmDummy.matrix);
+      farmInstanced.setMatrixAt(fIdx, farmDummy.matrix);
+      tmpColor.setHex(rng() > 0.4 ? 0x4b6935 : 0x6f683a).offsetHSL((rng() - 0.5) * 0.03, 0, (rng() - 0.5) * 0.06);
+      farmInstanced.setColorAt(fIdx, tmpColor);
+      fIdx++;
     }
   });
   farmInstanced.instanceMatrix.needsUpdate = true;
+  if (farmInstanced.instanceColor) farmInstanced.instanceColor.needsUpdate = true;
   scene.add(farmInstanced);
 
-  // Coastal Anti-Air Turrets
+  // --- MULTI-PART COASTAL ANTI-AIR CONCRETE TURRETS (PBR) ---
   const turrets = [];
   const turretGroup = new THREE.Group();
   scene.add(turretGroup);
-  const turretBaseGeo = new THREE.CylinderGeometry(3, 4, 3, 8);
-  const turretBarrelGeo = new THREE.CylinderGeometry(0.5, 0.5, 12, 8);
-  turretBarrelGeo.translate(0, 6, 0);
+  const turretBaseGeo = trackGeo(new THREE.CylinderGeometry(3.2, 4.4, 3.2, 8));
+  const turretCupolaGeo = trackGeo(new THREE.SphereGeometry(2.5, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2));
+  const turretBarrelGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.55, 12.5, 8));
+  turretBarrelGeo.translate(0, 6.25, 0);
   turretBarrelGeo.rotateX(Math.PI / 2);
-  const turretMat = new THREE.MeshBasicMaterial({ color: 0x00ffff, wireframe: true });
 
   function createTurret(x, z) {
-    const base = new THREE.Mesh(turretBaseGeo, turretMat);
-    const barrel = new THREE.Mesh(turretBarrelGeo, turretMat);
-    barrel.position.y = 1.5;
+    const ty = sampleHeight(x, z);
+    const base = new THREE.Mesh(turretBaseGeo, concreteMat);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    const cupola = new THREE.Mesh(turretCupolaGeo, darkSteelMat);
+    cupola.position.y = 1.6;
+    cupola.castShadow = true;
+
+    const barrelPivot = new THREE.Group();
+    barrelPivot.position.y = 2.0;
+    const barrelLeft = new THREE.Mesh(turretBarrelGeo, darkSteelMat);
+    barrelLeft.position.x = -0.85;
+    barrelLeft.castShadow = true;
+    const barrelRight = new THREE.Mesh(turretBarrelGeo, darkSteelMat);
+    barrelRight.position.x = 0.85;
+    barrelRight.castShadow = true;
+    barrelPivot.add(barrelLeft, barrelRight);
+
     const group = new THREE.Group();
-    group.add(base);
-    group.add(barrel);
-    group.position.set(x, 0, z);
+    group.add(base, cupola, barrelPivot);
+    group.position.set(x, ty + 1.4, z);
     turretGroup.add(group);
-    turrets.push({ group, barrel });
+    turrets.push({ group, barrel: barrelPivot });
   }
   createTurret(-230, -160);
   createTurret(-270, -180);
   createTurret(220, -120);
   createTurret(260, -130);
 
-  // Armored Train Network
+  // --- ARMORED WAR TRAIN NETWORK (TERRAIN-FOLLOWING BALLAST & MULTI-CAR TRAIN) ---
   const trainGroup = new THREE.Group();
   scene.add(trainGroup);
-  const railPoints = [new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(-120, 0.5, -90), new THREE.Vector3(-250, 0.5, -180)];
-  const railCurve = new THREE.CatmullRomCurve3(railPoints);
-  const railGeo = new THREE.TubeGeometry(railCurve, 60, 0.8, 6, false);
-  const railMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, wireframe: true, transparent: true, opacity: 0.7 });
-  const railMesh = new THREE.Mesh(railGeo, railMat);
+  const rawRailWaypoints = [
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(-120, 0, -90),
+    new THREE.Vector3(-250, 0, -180),
+  ];
+  const baseRailCurve = new THREE.CatmullRomCurve3(rawRailWaypoints);
+  const sampledRailPts = baseRailCurve.getPoints(48).map((p) => {
+    const y = sampleHeight(p.x, p.z);
+    return new THREE.Vector3(p.x, y + 1.1, p.z);
+  });
+  const railCurve = new THREE.CatmullRomCurve3(sampledRailPts);
+
+  const railGeo = trackGeo(new THREE.TubeGeometry(railCurve, 80, 1.35, 6, false));
+  railGeo.scale(1, 0.35, 1);
+  const railMesh = new THREE.Mesh(railGeo, darkSteelMat);
+  railMesh.castShadow = true;
+  railMesh.receiveShadow = true;
   trainGroup.add(railMesh);
 
-  const trainCarGeo = new THREE.BoxGeometry(3, 2.5, 8);
-  const trainCarMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, wireframe: true });
-  const armoredTrain = new THREE.Mesh(trainCarGeo, trainCarMat);
-  armoredTrain.position.y = 2;
+  // Procedural Multi-Part Armored Train Model (Locomotive + Armored Boiler + Artillery Car)
+  const armoredTrain = new THREE.Group();
+  const locoBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 2.8, 9.5)), darkSteelMat);
+  locoBody.position.y = 1.6;
+  locoBody.castShadow = true;
+  const locoProw = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(2.3, 3.6, 4)), hullSteelMat);
+  locoProw.rotation.x = Math.PI / 2;
+  locoProw.rotation.z = Math.PI / 4;
+  locoProw.position.set(0, 1.5, 6.2);
+  const smokestack = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.45, 0.65, 2.2, 8)), darkSteelMat);
+  smokestack.position.set(0, 3.6, 2.6);
+  const turretCar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 2.4, 7.5)), brassArmorMat);
+  turretCar.position.set(0, 1.4, -9.2);
+  turretCar.castShadow = true;
+  const trainGun = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.36, 5.2, 8)), darkSteelMat);
+  trainGun.rotation.x = Math.PI / 2;
+  trainGun.position.set(0, 3.0, -7.8);
+  armoredTrain.add(locoBody, locoProw, smokestack, turretCar, trainGun);
   trainGroup.add(armoredTrain);
   let trainProgress = 0;
 
   // GPU Shader Rain (Zero CPU per-frame loop!)
-  const rainGeo = new THREE.BufferGeometry();
+  const rainGeo = trackGeo(new THREE.BufferGeometry());
   const rainCount = 1500;
   const rainPos = new Float32Array(rainCount * 3);
   for (let i = 0; i < rainCount * 3; i += 3) {
@@ -376,118 +1109,150 @@ export function initMarleyMapScene(rootEl, navigate) {
     rainPos[i + 2] = (Math.random() - 0.5) * 1400;
   }
   rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-  const rainMat = new THREE.ShaderMaterial({
-    uniforms: { uTime: oceanUniforms.uTime },
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-      uniform float uTime;
-      void main() {
-        vec3 p = position;
-        p.y = mod(p.y - uTime * 220.0, 400.0);
-        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(320.0 / -mvPosition.z, 1.0, 3.5);
-        gl_Position = projectionMatrix * mvPosition;
-      }
-    `,
-    fragmentShader: `
-      void main() {
-        float d = length(gl_PointCoord - vec2(0.5));
-        if (d > 0.5) discard;
-        gl_FragColor = vec4(0.32, 0.62, 1.0, 0.55 * (1.0 - d * 2.0));
-      }
-    `,
-  });
+  const rainMat = trackMat(
+    new THREE.ShaderMaterial({
+      uniforms: { uTime: oceanUniforms.uTime },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        uniform float uTime;
+        void main() {
+          vec3 p = position;
+          p.y = mod(p.y - uTime * 220.0, 400.0);
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = clamp(320.0 / -mvPosition.z, 1.0, 3.5);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          gl_FragColor = vec4(0.58, 0.76, 0.96, 0.42 * (1.0 - d * 2.0));
+        }
+      `,
+    })
+  );
   const rain = new THREE.Points(rainGeo, rainMat);
   scene.add(rain);
 
-  // Zeppelins Fleet
+  // --- MULTI-PART PROCEDURAL ZEPPELIN FLEET (PBR MODELS) ---
   const airships = [];
   const airshipGroupContainer = new THREE.Group();
   scene.add(airshipGroupContainer);
-  const airshipGeo = new THREE.SphereGeometry(6, 16, 16);
-  airshipGeo.scale(1, 1, 3);
+  const zeppelinEnvelopeGeo = trackGeo(new THREE.SphereGeometry(5.6, 18, 14));
+  zeppelinEnvelopeGeo.scale(1, 1, 3.2);
+  const zeppelinGondolaGeo = trackGeo(new THREE.BoxGeometry(2.2, 2.0, 8.5));
+  const zeppelinFinVGeo = trackGeo(new THREE.BoxGeometry(0.35, 6.2, 5.0));
+  const zeppelinFinHGeo = trackGeo(new THREE.BoxGeometry(6.8, 0.35, 5.0));
+  const zeppelinHitGeo = trackGeo(new THREE.BoxGeometry(16, 16, 32));
+  const navLightGeo = trackGeo(new THREE.SphereGeometry(1.1, 8, 8));
+  const navLightMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xff1a1a }));
+  const hitBoxMat = trackMat(new THREE.MeshBasicMaterial({ visible: false }));
+
   for (let i = 0; i < 8; i++) {
     const shipGroup = new THREE.Group();
-    const ship = new THREE.Mesh(airshipGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.95 }));
-    shipGroup.add(ship);
-    const navLight = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff1a1a }));
-    navLight.position.set(0, -3, -5);
-    shipGroup.add(navLight);
+    const hull = new THREE.Mesh(zeppelinEnvelopeGeo, airshipFabricMat);
+    hull.castShadow = true;
+    const gondola = new THREE.Mesh(zeppelinGondolaGeo, darkSteelMat);
+    gondola.position.set(0, -5.8, 1.5);
+    gondola.castShadow = true;
+    const finV = new THREE.Mesh(zeppelinFinVGeo, hullSteelMat);
+    finV.position.set(0, 0, -14.5);
+    const finH = new THREE.Mesh(zeppelinFinHGeo, hullSteelMat);
+    finH.position.set(0, 0, -14.5);
 
-    const hitBox = new THREE.Mesh(new THREE.BoxGeometry(15, 15, 25), new THREE.MeshBasicMaterial({ visible: false }));
-    shipGroup.add(hitBox);
+    const navLight = new THREE.Mesh(navLightGeo, navLightMat);
+    navLight.position.set(0, -6.8, -4.5);
+    const hitBox = new THREE.Mesh(zeppelinHitGeo, hitBoxMat);
 
-    shipGroup.position.set((Math.random() - 0.5) * 800, 90 + Math.random() * 50, (Math.random() - 0.5) * 800);
-    shipGroup.userData = { type: 'ZEPPELIN PATROL', speed: 0.4 + Math.random() * 0.5, angle: Math.random() * Math.PI * 2, navLight };
+    shipGroup.add(hull, gondola, finV, finH, navLight, hitBox);
+    shipGroup.position.set((rng() - 0.5) * 760, 96 + rng() * 48, (rng() - 0.5) * 760);
+    shipGroup.userData = { type: 'ZEPPELIN PATROL', speed: 0.4 + rng() * 0.5, angle: rng() * Math.PI * 2, navLight };
     airshipGroupContainer.add(shipGroup);
     airships.push(shipGroup);
   }
 
-  // Dreadnought Patrols
+  // --- MULTI-PART PROCEDURAL STEEL DREADNOUGHT FLEET (PBR MODELS) ---
   const navalGroup = new THREE.Group();
   scene.add(navalGroup);
   const navalOrbs = [];
+  const shipHullGeo = trackGeo(new THREE.BoxGeometry(4.4, 2.8, 13.5));
+  const shipBowGeo = trackGeo(new THREE.ConeGeometry(2.6, 5.4, 4));
+  shipBowGeo.rotateX(Math.PI / 2);
+  shipBowGeo.rotateZ(Math.PI / 4);
+  const shipBridgeGeo = trackGeo(new THREE.BoxGeometry(2.4, 4.2, 4.0));
+  const shipStackGeo = trackGeo(new THREE.CylinderGeometry(0.6, 0.75, 3.6, 8));
+  const shipTurretGeo = trackGeo(new THREE.BoxGeometry(1.9, 1.3, 2.2));
+  const shipGunGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 3.8, 6));
+  shipGunGeo.rotateX(Math.PI / 2);
+  const shipHitGeo = trackGeo(new THREE.BoxGeometry(16, 16, 22));
+
   function createNavalRoute(startVec, endVec, colorHex) {
     const mid = startVec.clone().lerp(endVec, 0.5);
-    mid.y -= 1;
+    mid.y = -0.8;
     const curve = new THREE.QuadraticBezierCurve3(startVec, mid, endVec);
     const points = curve.getPoints(80);
     const line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(points),
-      new THREE.LineDashedMaterial({ color: colorHex, dashSize: 4, gapSize: 2, transparent: true, opacity: 0.6 })
+      trackGeo(new THREE.BufferGeometry().setFromPoints(points)),
+      trackMat(new THREE.LineDashedMaterial({ color: colorHex, dashSize: 4, gapSize: 2, transparent: true, opacity: 0.42 }))
     );
     line.computeLineDistances();
     navalGroup.add(line);
 
     const shipCluster = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 10), new THREE.MeshBasicMaterial({ color: colorHex, wireframe: true }));
-    const bowGeo = new THREE.ConeGeometry(2, 4, 4);
-    bowGeo.rotateX(Math.PI / 2);
-    bowGeo.rotateZ(Math.PI / 4);
-    const bow = new THREE.Mesh(bowGeo, new THREE.MeshBasicMaterial({ color: colorHex, wireframe: true }));
-    bow.position.z = 7;
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 3), new THREE.MeshBasicMaterial({ color: colorHex, wireframe: true }));
-    tower.position.set(0, 3.5, -1);
+    const hull = new THREE.Mesh(shipHullGeo, hullSteelMat);
+    hull.castShadow = true;
+    hull.receiveShadow = true;
+    const bow = new THREE.Mesh(shipBowGeo, hullSteelMat);
+    bow.position.z = 9.4;
+    bow.castShadow = true;
+    const bridge = new THREE.Mesh(shipBridgeGeo, darkSteelMat);
+    bridge.position.set(0, 3.2, -0.8);
+    bridge.castShadow = true;
+    const stack = new THREE.Mesh(shipStackGeo, darkSteelMat);
+    stack.position.set(0, 3.6, -3.5);
+    const foreTurret = new THREE.Mesh(shipTurretGeo, brassArmorMat);
+    foreTurret.position.set(0, 2.0, 4.2);
+    const foreBarrels = new THREE.Mesh(shipGunGeo, darkSteelMat);
+    foreBarrels.position.set(0, 2.1, 6.4);
 
-    const hitBox = new THREE.Mesh(new THREE.BoxGeometry(15, 15, 20), new THREE.MeshBasicMaterial({ visible: false }));
+    const hitBox = new THREE.Mesh(shipHitGeo, hitBoxMat);
 
-    shipCluster.add(hull);
-    shipCluster.add(bow);
-    shipCluster.add(tower);
-    shipCluster.add(hitBox);
-    shipCluster.userData = { type: 'DREADNOUGHT CLASS', speed: 0.0008 + Math.random() * 0.0012 };
+    shipCluster.add(hull, bow, bridge, stack, foreTurret, foreBarrels, hitBox);
+    shipCluster.userData = { type: 'DREADNOUGHT CLASS', speed: 0.0008 + rng() * 0.0012 };
     navalGroup.add(shipCluster);
 
-    navalOrbs.push({ curve, ship: shipCluster, progress: Math.random(), speed: shipCluster.userData.speed });
+    navalOrbs.push({ curve, ship: shipCluster, progress: rng(), speed: shipCluster.userData.speed });
   }
-  createNavalRoute(new THREE.Vector3(300, 0, -300), new THREE.Vector3(550, 0, -120), 0x00ffff);
-  createNavalRoute(new THREE.Vector3(320, 0, 250), new THREE.Vector3(550, 0, 150), 0x00ffff);
-  createNavalRoute(new THREE.Vector3(350, 0, 0), new THREE.Vector3(550, 0, 0), 0x00ffff);
+  createNavalRoute(new THREE.Vector3(300, -0.8, -300), new THREE.Vector3(490, -0.8, -120), 0x00ffff);
+  createNavalRoute(new THREE.Vector3(320, -0.8, 250), new THREE.Vector3(490, -0.8, 150), 0x00ffff);
+  createNavalRoute(new THREE.Vector3(320, -0.8, 0), new THREE.Vector3(475, -0.8, 0), 0x00ffff);
 
-  // Nodes
+  // Nodes (Positioned clearly above sculpted terrain)
   const nodes = [];
   const nodeGroup = new THREE.Group();
   scene.add(nodeGroup);
   mapData.forEach((data) => {
-    const core = new THREE.Mesh(new THREE.SphereGeometry(15, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    const ringMat = new THREE.MeshBasicMaterial({ color: data.color, transparent: true, opacity: 1.0 });
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(data.id === 'paradis' ? 40 : 22, 3.5, 8, 32), ringMat);
+    const core = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(15, 16, 16)), trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff })));
+    const ringMat = trackMat(new THREE.MeshBasicMaterial({ color: data.color, transparent: true, opacity: 1.0 }));
+    const ring1 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(data.id === 'paradis' ? 40 : 22, 3.5, 8, 32)), ringMat);
     ring1.rotation.x = Math.PI / 2;
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(data.id === 'paradis' ? 50 : 30, 3.5, 8, 32), ringMat);
+    const ring2 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(data.id === 'paradis' ? 50 : 30, 3.5, 8, 32)), ringMat);
     ring2.rotation.y = Math.PI / 2;
+    const groundY = Math.max(0, sampleHeight(data.x, data.z));
     const node = new THREE.Group();
     node.add(core);
     node.add(ring1);
     node.add(ring2);
-    node.position.set(data.x, 15, data.z);
+    node.position.set(data.x, groundY + 18, data.z);
     node.userData = data;
-    const hitBox = new THREE.Mesh(new THREE.SphereGeometry(data.id === 'paradis' ? 80 : 40, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
+    const hitBox = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(data.id === 'paradis' ? 80 : 40, 8, 8)), hitBoxMat);
     hitBox.userData = data;
     node.add(hitBox);
     nodeGroup.add(node);
     nodes.push(node);
-    create3DLabel(`[ ${data.name.toUpperCase()} ]`, new THREE.Vector3(data.x, -5, data.z), 'text-white text-xs opacity-90 tracking-widest font-bold');
+    create3DLabel(`[ ${data.name.toUpperCase()} ]`, new THREE.Vector3(data.x, groundY - 2, data.z), 'text-white text-xs opacity-90 tracking-widest font-bold');
   });
 
   // Eldian Threat Heatmap
@@ -495,11 +1260,12 @@ export function initMarleyMapScene(rootEl, navigate) {
   scene.add(heatmapGroup);
   heatmapGroup.visible = false;
   function createHeatmapZone(x, z, radius) {
-    const heatGeo = new THREE.CircleGeometry(radius, 36);
-    const heatMat = new THREE.MeshBasicMaterial({ color: 0xff1a1a, transparent: true, opacity: 0.32, side: THREE.DoubleSide });
+    const hy = Math.max(0.5, sampleHeight(x, z) + 1.4);
+    const heatGeo = trackGeo(new THREE.CircleGeometry(radius, 36));
+    const heatMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xff1a1a, transparent: true, opacity: 0.34, side: THREE.DoubleSide }));
     const heatPlane = new THREE.Mesh(heatGeo, heatMat);
     heatPlane.rotation.x = -Math.PI / 2;
-    heatPlane.position.set(x, 1, z);
+    heatPlane.position.set(x, hy, z);
     heatmapGroup.add(heatPlane);
   }
   createHeatmapZone(0, 0, 60);
@@ -517,11 +1283,12 @@ export function initMarleyMapScene(rootEl, navigate) {
   addInterval(() => {
     const x = (Math.random() - 0.5) * 1000;
     const z = (Math.random() - 0.5) * 1000;
-    const pingGeo = new THREE.RingGeometry(1, 4, 32);
-    const pingMat = new THREE.MeshBasicMaterial({ color: 0xff1a1a, transparent: true, opacity: 1, side: THREE.DoubleSide });
+    const y = Math.max(2, sampleHeight(x, z) + 4);
+    const pingGeo = trackGeo(new THREE.RingGeometry(1, 4, 32));
+    const pingMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xff1a1a, transparent: true, opacity: 1, side: THREE.DoubleSide }));
     const ping = new THREE.Mesh(pingGeo, pingMat);
     ping.rotation.x = -Math.PI / 2;
-    ping.position.set(x, 5, z);
+    ping.position.set(x, y, z);
     scene.add(ping);
     activeEffects.push({ mesh: ping, type: 'ping', age: 0, maxAge: 100 });
   }, 12000);
@@ -538,15 +1305,20 @@ export function initMarleyMapScene(rootEl, navigate) {
   let isParadisMode = false;
   let typeInterval;
 
+  const defconTargets = [skyUniforms.uDefcon, terrainUniforms.uDefcon, oceanUniforms.uDefcon];
+  if (cinemaPass) defconTargets.push(cinemaPass.uniforms.uDefcon);
+
   function setDefcon(level) {
     if (level === 1) {
       defconBadge.textContent = 'DEFCON 1: ACTIVE CONFLICT';
       defconBadge.classList.add('defcon-1');
-      gsap.to(scene.fog.color, { r: 0.05, g: 0.01, b: 0.01, duration: 1.2 });
+      gsap.to(scene.fog.color, { r: 0.22, g: 0.05, b: 0.04, duration: 1.2 });
+      gsap.to(defconTargets, { value: 1.0, duration: 1.2 });
     } else {
       defconBadge.textContent = 'DEFCON 4: SECURE';
       defconBadge.classList.remove('defcon-1');
-      gsap.to(scene.fog.color, { r: 0.01, g: 0.04, b: 0.08, duration: 1.2 });
+      gsap.to(scene.fog.color, { r: 0.075, g: 0.141, b: 0.212, duration: 1.2 });
+      gsap.to(defconTargets, { value: 0.0, duration: 1.2 });
     }
   }
 
@@ -607,11 +1379,11 @@ export function initMarleyMapScene(rootEl, navigate) {
   const onDblClick = (e) => {
     if (e.target.tagName === 'BUTTON' || e.target.tagName === 'A' || e.target.tagName === 'INPUT' || e.target.id === 'defcon-badge') return;
     raycaster.setFromCamera(mouse, camera);
-    const intersects = raycaster.intersectObjects([landMesh, ocean]);
+    const intersects = raycaster.intersectObjects([...terrainLods, ocean], true);
     if (intersects.length > 0) {
       const pt = intersects[0].point;
-      const ringGeo = new THREE.RingGeometry(3, 6, 32);
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 1, side: THREE.DoubleSide });
+      const ringGeo = trackGeo(new THREE.RingGeometry(3, 6, 32));
+      const ringMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 1, side: THREE.DoubleSide }));
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(pt.x, pt.y + 2, pt.z);
@@ -679,7 +1451,7 @@ export function initMarleyMapScene(rootEl, navigate) {
     titanRainBtn.style.display = 'none';
     setDefcon(1);
     airships.forEach((ship) => {
-      ship.userData.target = new THREE.Vector3(-250 + (Math.random() - 0.5) * 80, 80 + Math.random() * 20, -180 + (Math.random() - 0.5) * 80);
+      ship.userData.target = new THREE.Vector3(-250 + (Math.random() - 0.5) * 80, 95 + Math.random() * 25, -180 + (Math.random() - 0.5) * 80);
       ship.userData.hasDropped = false;
     });
   };
@@ -743,6 +1515,7 @@ export function initMarleyMapScene(rootEl, navigate) {
     const t = clock.getElapsedTime();
     oceanUniforms.uTime.value = t;
     sweepMat.uniforms.uTime.value = t;
+    if (cinemaPass) cinemaPass.uniforms.uTime.value = t;
     controls.update();
 
     controls.target.x = THREE.MathUtils.clamp(controls.target.x, -450, 450);
@@ -775,8 +1548,8 @@ export function initMarleyMapScene(rootEl, navigate) {
           shipGroup.userData.angle = Math.atan2(dz, dx);
         } else if (!shipGroup.userData.hasDropped) {
           shipGroup.userData.hasDropped = true;
-          const titanGeo = new THREE.SphereGeometry(1.8, 8, 8);
-          const titanMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+          const titanGeo = trackGeo(new THREE.SphereGeometry(1.8, 8, 8));
+          const titanMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffaa00 }));
           const titan = new THREE.Mesh(titanGeo, titanMat);
           titan.position.copy(shipGroup.position);
           titan.userData.velocity = -0.5;
@@ -794,7 +1567,7 @@ export function initMarleyMapScene(rootEl, navigate) {
         !titanRainTriggered &&
         (shipGroup.position.x > 800 || shipGroup.position.x < -800 || shipGroup.position.z > 800 || shipGroup.position.z < -800)
       ) {
-        shipGroup.position.set((Math.random() - 0.5) * 800, 90 + Math.random() * 50, (Math.random() - 0.5) * 800);
+        shipGroup.position.set((Math.random() - 0.5) * 760, 96 + Math.random() * 48, (Math.random() - 0.5) * 760);
       }
 
       shipGroup.lookAt(shipGroup.position.x + dx, shipGroup.position.y, shipGroup.position.z + dz);
@@ -802,19 +1575,19 @@ export function initMarleyMapScene(rootEl, navigate) {
     }
 
     for (let i = titanDrops.length - 1; i >= 0; i--) {
-      let drop = titanDrops[i];
+      const drop = titanDrops[i];
       drop.position.y += drop.userData.velocity;
       drop.userData.velocity -= 0.05;
-      if (drop.position.y <= 0) {
+      const impactY = Math.max(0, sampleHeight(drop.position.x, drop.position.z));
+      if (drop.position.y <= impactY) {
         scene.remove(drop);
         titanDrops.splice(i, 1);
 
-        const ringGeo = new THREE.RingGeometry(2, 6, 16);
-        const ringMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, side: THREE.DoubleSide });
+        const ringGeo = trackGeo(new THREE.RingGeometry(2, 6, 16));
+        const ringMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, side: THREE.DoubleSide }));
         const ring = new THREE.Mesh(ringGeo, ringMat);
         ring.rotation.x = -Math.PI / 2;
-        ring.position.copy(drop.position);
-        ring.position.y = 1;
+        ring.position.set(drop.position.x, impactY + 1.2, drop.position.z);
         scene.add(ring);
         activeEffects.push({ mesh: ring, type: 'titanImpact', age: 0, maxAge: 80 });
       }
@@ -862,7 +1635,7 @@ export function initMarleyMapScene(rootEl, navigate) {
     }
 
     for (let i = activeEffects.length - 1; i >= 0; i--) {
-      let fx = activeEffects[i];
+      const fx = activeEffects[i];
       fx.age++;
       if (fx.type === 'artillery') {
         fx.mesh.scale.set(1 + fx.age * 0.8, 1 + fx.age * 0.8, 1);
@@ -982,6 +1755,7 @@ export function initMarleyMapScene(rootEl, navigate) {
     gsap.killTweensOf(controls.target);
     gsap.killTweensOf(scene.fog.color);
     gsap.killTweensOf(gridHelper.material.color);
+    defconTargets.forEach((u) => gsap.killTweensOf(u));
 
     window.removeEventListener('mousemove', onMouseMove);
     window.removeEventListener('dblclick', onDblClick);
@@ -1000,6 +1774,12 @@ export function initMarleyMapScene(rootEl, navigate) {
     document.body.style.cursor = 'default';
     labelsContainer.innerHTML = '';
     gridEl.innerHTML = '';
+
+    disposableGeos.forEach((g) => g.dispose());
+    disposableMats.forEach((m) => m.dispose());
+    disposableTexs.forEach((t) => t.dispose());
+    if (envRenderTarget) envRenderTarget.dispose();
+
     controls.dispose();
     if (renderer.domElement && renderer.domElement.parentNode === container) {
       container.removeChild(renderer.domElement);
