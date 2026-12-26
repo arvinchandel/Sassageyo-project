@@ -1,173 +1,338 @@
-import { useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+// Unified Marley Continental Command Page (Step 1: Marley Mainland War Table +
+// Drill-down Portal Routing to Liberio Coastal City, Fort Slava & Paradis Island).
+
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import MapSwitcherBar from '../components/MapSwitcherBar';
+import MapErrorBoundary from '../components/paradis/MapErrorBoundary';
+import QualityController from '../components/paradis/QualityController';
+import IntelDossier from '../components/marley/IntelDossier';
+import MarleyMainlandScene from '../components/marley/MarleyMainlandScene';
+import LiberioDioramaScene from '../components/marley/LiberioDioramaScene';
+import { LIBERIO_LAYER_FILTERS } from '../scripts/marley/marleyLoreData.js';
 import { usePageTitle } from '../hooks/usePageTitle';
-import { initMarleyMapScene } from '../scripts/marleyMapScene';
 import '../styles/map-switcher.css';
 import '../styles/marley-map.css';
 
-export default function MarleyMapPage() {
-  usePageTitle('Marley Continental Command | Tactical Map');
-  const rootRef = useRef(null);
-  const navigate = useNavigate();
+const SECTOR_META = {
+  mainland: {
+    heading: 'MARLEY MAINLAND // COMMAND',
+    sectorLabel: 'SECTOR: MARLEY-01 // WAR TABLE',
+    accent: '#00ffff',
+  },
+  liberio: {
+    heading: 'LIBERIO COASTAL CITY // COMMAND',
+    sectorLabel: 'SECTOR: MARLEY-02 // LIBERIO ACTIVE',
+    accent: '#00ffff',
+  },
+  slava: {
+    heading: 'FORT SLAVA // COMMAND',
+    sectorLabel: 'SECTOR: MID-EAST-01 // SLAVA ACTIVE',
+    accent: '#ffaa00',
+  },
+};
 
+export default function MarleyMapPage() {
+  usePageTitle('Marley Mainland Command | Tactical Map');
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const fpsRef = useRef(null);
+
+  const initialSector = searchParams.get('sector');
+  const [activeSector, setActiveSector] = useState(
+    initialSector === 'liberio' || initialSector === 'slava' ? initialSector : 'mainland'
+  );
+  const [wiping, setWiping] = useState(false);
+
+  const [qualityTier, setQualityTier] = useState(() => {
+    const q = searchParams.get('quality');
+    return q === 'ULTRA' || q === 'BALANCED' || q === 'LITE' ? q : 'BALANCED';
+  });
+  const [autoDowngraded, setAutoDowngraded] = useState(false);
+  const [workerReady, setWorkerReady] = useState(false);
+  const [resetKey, setResetKey] = useState(0);
+  const [defconActive, setDefconActive] = useState(false);
+
+  const [activeAsset, setActiveAsset] = useState(null);
+  const [focusTrigger, setFocusTrigger] = useState(null);
+
+  const [filters, setFilters] = useState({
+    radar: true,
+    airdrop: true,
+    fleets: true,
+    rails: true,
+    cities: true,
+    relief: true,
+    airships: true,
+  });
+
+  const [liberioFilters, setLiberioFilters] = useState({
+    radar: true,
+    perimeter: true,
+    civilian: true,
+    military: true,
+    naval: true,
+    rails: true,
+    pins: true,
+  });
+
+  const handleSwitchTier = useCallback((nextTier, isAuto = false, forceReset = false) => {
+    setQualityTier(nextTier);
+    setAutoDowngraded(Boolean(isAuto));
+    if (forceReset) setResetKey((k) => k + 1);
+  }, []);
+
+  // Seamless ~250ms tactical reticle wipe when drilling into sub-sectors
+  const transitionToSector = useCallback(
+    (nextSector) => {
+      if (nextSector === activeSector) return;
+      setActiveAsset(null);
+      setWiping(true);
+      window.setTimeout(() => {
+        setActiveSector(nextSector);
+        if (nextSector === 'mainland') {
+          searchParams.delete('sector');
+        } else {
+          searchParams.set('sector', nextSector);
+        }
+        setSearchParams(searchParams, { replace: true });
+        window.setTimeout(() => setWiping(false), 120);
+      }, 150);
+    },
+    [activeSector, searchParams, setSearchParams]
+  );
+
+  // Escape key drills back out to Marley Mainland from Liberio / Fort Slava
   useEffect(() => {
-    if (!rootRef.current) return undefined;
-    return initMarleyMapScene(rootRef.current, navigate);
-  }, [navigate]);
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (activeAsset) setActiveAsset(null);
+        else if (activeSector !== 'mainland') transitionToSector('mainland');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeAsset, activeSector, transitionToSector]);
+
+  // Portal vs Intel Dossier selection on War Table landmarks
+  const handleSelectLandmark = useCallback(
+    (landmark) => {
+      if (landmark.portalTarget === '/paradis-map') {
+        navigate('/paradis-map');
+        return;
+      }
+      if (landmark.portalType === 'sector') {
+        transitionToSector(landmark.portalTarget);
+        return;
+      }
+      setActiveAsset(landmark);
+      setFocusTrigger({ x: landmark.x, z: landmark.z, ts: Date.now() });
+    },
+    [navigate, transitionToSector]
+  );
+
+  const handleEnterPortalFromDossier = useCallback(
+    (asset) => {
+      if (!asset?.portalTarget) return;
+      if (asset.portalType === 'route') navigate(asset.portalTarget);
+      else transitionToSector(asset.portalTarget);
+    },
+    [navigate, transitionToSector]
+  );
+
+  const handleAbort = () => {
+    if (activeSector !== 'mainland') {
+      transitionToSector('mainland');
+    } else {
+      navigate('/');
+    }
+  };
+
+  const handleSwitcherNavigate = (path) => {
+    if (path === '/marley-map') {
+      transitionToSector('mainland');
+      return;
+    }
+    if (path === '/mideast-map') {
+      transitionToSector('slava');
+      return;
+    }
+    navigate(path);
+  };
+
+  const toggleFilter = (key) => {
+    setFilters((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const toggleLiberioFilter = (key) => {
+    setLiberioFilters((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const meta = SECTOR_META[activeSector] || SECTOR_META.mainland;
 
   return (
-    <div ref={rootRef} className="page-marley-map">
-      <div id="binocular-overlay"></div>
-      <div id="sector-grid"></div>
-
-      <div id="map-container"></div>
-      <div id="labels-container"></div>
-      <div className="crt-overlay"></div>
-      <div id="target-reticle"></div>
-      <div id="asset-tooltip"></div>
-
-      <div id="defcon-badge" className="dynamic-border dynamic-text">
-        DEFCON 4: SECURE
-      </div>
-
-      <div className="ui-layer top-bar w-full dynamic-border">
-        <div>
-          <h1 className="text-3xl font-bold tracking-[0.2em] dynamic-title" style={{ fontFamily: "'Oswald', sans-serif" }}>
-            MARLEY CONTINENTAL COMMAND
-          </h1>
-          <p className="text-xs tracking-[0.3em] text-[#ffffff] opacity-70 mt-1">GLOBAL MILITARY RADAR // MAINLAND SECURE</p>
-        </div>
-        <div className="flex flex-col items-end gap-2 interactive">
-          <Link to="/" className="btn-return dynamic-border dynamic-text">
-            ← ARCHIVES
-          </Link>
-          <MapSwitcherBar />
-        </div>
-      </div>
-
-      <div id="warrior-roster" className="ui-layer absolute top-32 left-8 w-64 bg-[#010408] bg-opacity-90 border dynamic-border p-4 shadow-lg">
-        <h3 className="dynamic-text font-bold tracking-widest border-b dynamic-border pb-2 mb-3 text-xs uppercase">&gt; WARRIOR UNIT STATUS</h3>
-        <div className="space-y-3 font-mono text-[10px] tracking-wider">
-          <div className="flex justify-between items-center">
-            <span className="text-white">ARMORED (BRAUN)</span> <span className="text-[var(--radar-primary)]">ON STANDBY</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-white">BEAST (YEAGER)</span> <span className="text-[#ffaa00]">DEPLOYED</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-white">JAW (GALLIARD)</span> <span className="text-[var(--radar-primary)]">ON STANDBY</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-white">CART (FINGER)</span> <span className="text-[#ffaa00]">DEPLOYED</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="ui-layer absolute bottom-12 left-8 flex flex-col gap-3">
-        <button
-          id="titan-rain-btn"
-          className="interactive btn-action px-4 py-2 text-xs font-bold tracking-widest uppercase shadow-lg w-fit !text-[#ffaa00] !border-[#ffaa00] hover:!bg-[#ffaa00] hover:!text-black transition"
+    <div className="page-marley-map war-table-theme">
+      <MapErrorBoundary
+        onSwitchLite={() => handleSwitchTier('LITE', false, true)}
+        onRetry={() => handleSwitchTier(qualityTier, false, true)}
+      >
+        <Suspense
+          fallback={
+            <div className="paradis-boot-banner">
+              <span className="paradis-boot-dot" />
+              <span>INITIALIZING WAR TABLE // LOADING SECTOR...</span>
+            </div>
+          }
         >
-          [ EXECUTE TITAN RAIN ]
-        </button>
-        <button id="heatmap-btn" className="interactive btn-action px-4 py-2 text-xs font-bold tracking-widest uppercase shadow-lg w-fit">
-          [ TOGGLE ELDIAN HEATMAP ]
-        </button>
-        <div className="text-xs tracking-widest opacity-90 bg-[#010408] p-4 border dynamic-border shadow-lg mt-2">
-          <p className="mb-1 dynamic-text font-bold">&gt; SYSTEM INSTRUCTIONS:</p>
-          <p className="text-white">
-            &gt; <span className="text-[var(--radar-primary)]">LEFT CLICK + DRAG</span> to Pan Satellite
-          </p>
-          <p className="text-white">
-            &gt; <span className="text-[var(--radar-primary)]">SCROLL UP</span> to engage Binocular Optics
-          </p>
-          <p className="text-white">
-            &gt; <span className="text-[var(--radar-primary)]">DBL-CLICK</span> anywhere to Deploy Artillery
-          </p>
-        </div>
-      </div>
-
-      <div className="ui-layer absolute top-[280px] left-8 w-80 pointer-events-auto">
-        <button id="toggle-ai-btn" className="w-full btn-action px-4 py-2 text-xs font-bold tracking-widest uppercase shadow-lg">
-          [ INITIALIZE MARLEY A.I. ]
-        </button>
-        <div
-          id="ai-terminal"
-          className="hidden mt-2 bg-black bg-opacity-90 border border-[var(--radar-primary)] shadow-[0_0_20px_rgba(0,255,255,0.3)] flex flex-col h-[350px]"
-        >
-          <div className="bg-[var(--radar-primary)] text-black text-xs font-bold tracking-widest uppercase p-2 border-b border-[var(--radar-primary)] flex justify-between">
-            <span>MARLEY.SYS // TACTICAL A.I.</span>
-            <button id="close-ai-btn" className="cursor-pointer hover:text-white font-bold">
-              X
-            </button>
-          </div>
-          <div
-            id="ai-chat-box"
-            className="flex-grow p-3 overflow-y-auto text-xs font-sans space-y-3 flex flex-col"
-            style={{ scrollbarWidth: 'thin', scrollbarColor: 'var(--radar-primary) transparent' }}
-          >
-            <div className="text-white">&gt; MARLEY COMMAND A.I. ONLINE. LOCAL MODE ENGAGED. AWAITING INQUIRY.</div>
-          </div>
-          <div className="p-2 border-t border-[var(--radar-primary)] flex gap-2">
-            <input
-              type="text"
-              id="ai-input"
-              className="w-full bg-transparent border border-gray-700 text-white text-xs p-2 outline-none font-mono focus:border-[var(--radar-primary)] transition"
-              placeholder="ENTER QUERY..."
+          {activeSector === 'mainland' ? (
+            <MarleyMainlandScene
+              qualityTier={qualityTier}
+              defconActive={defconActive}
+              layerFilters={filters}
+              onSelectLandmark={handleSelectLandmark}
+              selectedLandmark={activeAsset}
+              focusTrigger={focusTrigger}
+              fpsRef={fpsRef}
+              onWorkerReady={setWorkerReady}
+              onSwitchTier={handleSwitchTier}
+              resetKey={resetKey}
             />
+          ) : activeSector === 'liberio' ? (
+            <LiberioDioramaScene
+              qualityTier={qualityTier}
+              defconActive={defconActive}
+              layerFilters={liberioFilters}
+              onSelectLandmark={handleSelectLandmark}
+              selectedLandmark={activeAsset}
+              focusTrigger={focusTrigger}
+              fpsRef={fpsRef}
+              onWorkerReady={setWorkerReady}
+              onSwitchTier={handleSwitchTier}
+              resetKey={resetKey}
+            />
+          ) : (
+            <div className="marley-sector-standby">
+              <div className="tactical-glass p-8 max-w-lg text-center border border-sky-400/35">
+                <p className="text-[11px] tracking-[0.35em] text-amber-300 mb-2">
+                  &gt; {meta.sectorLabel}
+                </p>
+                <h2
+                  className="text-3xl font-bold tracking-wider text-white mb-3"
+                  style={{ fontFamily: "'Oswald', sans-serif" }}
+                >
+                  {meta.heading}
+                </h2>
+                <p className="text-xs text-slate-300 leading-relaxed mb-6">
+                  Portal link verified for Fort Slava (Citadel Bastion, Trench Perimeter, Anti-Titan Railgun &amp; Naval Harbor). Ready for Step 3 diorama integration.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => transitionToSector('mainland')}
+                  className="interactive btn-return"
+                >
+                  ← RETURN TO MARLEY MAINLAND WAR TABLE
+                </button>
+              </div>
+            </div>
+          )}
+        </Suspense>
+      </MapErrorBoundary>
+
+      <div className={`marley-reticle-wipe${wiping ? ' active' : ''}`} />
+      <div className="crt-overlay" />
+
+      {/* Top Recon Header */}
+      <div className="ui-layer top-bar w-full">
+        <div>
+          <h1
+            className="text-3xl font-bold tracking-[0.2em] text-slate-100"
+            style={{ fontFamily: "'Oswald', sans-serif", textShadow: '0 2px 16px rgba(0,0,0,0.85)' }}
+          >
+            {meta.heading}
+          </h1>
+          <p className="text-[11px] tracking-[0.3em] text-sky-300/80 mt-1">
+            ORBITAL TOPOGRAPHIC RECONNAISSANCE // 3D RELIEF FEED
+          </p>
+        </div>
+
+        <div className="flex flex-col items-end gap-2 interactive">
+          <div className="flex gap-3 items-center">
             <button
-              id="ai-send-btn"
-              className="border border-[var(--radar-primary)] text-[var(--radar-primary)] px-3 text-xs font-bold hover:bg-[var(--radar-primary)] hover:text-black transition"
+              type="button"
+              onClick={() => setDefconActive((v) => !v)}
+              className={`btn-defcon${defconActive ? ' active' : ''}`}
             >
-              &gt;
+              {defconActive ? '[ DEFCON 1 // ACTIVE ]' : '[ DEFCON 1 // NORMAL ]'}
+            </button>
+            <button type="button" onClick={handleAbort} className="btn-return">
+              ← ABORT
             </button>
           </div>
+          <MapSwitcherBar
+            onNavigate={handleSwitcherNavigate}
+            activePathOverride={activeSector === 'slava' ? '/mideast-map' : '/marley-map'}
+          />
         </div>
       </div>
 
-      <div id="data-panel" className="ui-layer interactive">
-        <button id="close-panel" className="absolute top-2 right-4 text-2xl text-gray-400 hover:text-white transition cursor-pointer">
-          ×
-        </button>
-        <p className="text-[10px] text-gray-300 tracking-[0.4em] border-b border-gray-700 pb-2 mb-4">ASSET ACQUIRED</p>
-        <h2 id="hud-title" className="text-4xl text-white font-bold tracking-wider mb-2 uppercase" style={{ fontFamily: "'Oswald', sans-serif" }}>
-          ---
-        </h2>
-
-        <div className="flex gap-4 mb-6">
-          <span
-            id="hud-status"
-            className="bg-[var(--radar-primary)] text-black px-2 py-1 text-xs font-bold tracking-widest uppercase transition-colors duration-1000"
-          >
-            CLASSIFICATION: ---
-          </span>
-          <span id="hud-def" className="border border-white text-white px-2 py-1 text-xs font-bold tracking-widest uppercase">
-            DEFENSE LEVEL: ---
-          </span>
+      {/* Tactical Layer Filters (Bottom-Left) */}
+      {(activeSector === 'mainland' || activeSector === 'liberio') && (
+        <div className="ui-layer tactical-glass absolute bottom-44 left-8 p-4 interactive text-xs tracking-widest space-y-2 shadow-2xl">
+          <p className="text-sky-300 font-bold border-b border-white/15 pb-2 mb-2">
+            &gt; TACTICAL LAYER FILTERS
+          </p>
+          {(activeSector === 'mainland'
+            ? [
+                ['radar', 'RADAR SWEEP'],
+                ['airdrop', 'TITAN AIRDROP ZONES'],
+                ['fleets', 'WARSHIP FLEETS'],
+                ['rails', 'BRASS RAIL NETWORK'],
+                ['cities', 'URBAN DISTRICTS'],
+                ['relief', 'TOPOGRAPHY RELIEF'],
+                ['airships', 'AIRSHIP CORRIDORS'],
+              ]
+            : LIBERIO_LAYER_FILTERS
+          ).map(([key, label]) => {
+            const activeMap = activeSector === 'mainland' ? filters : liberioFilters;
+            const onToggle = activeSector === 'mainland' ? toggleFilter : toggleLiberioFilter;
+            return (
+              <label key={key} className="flex items-center gap-2 cursor-pointer text-slate-200 hover:text-white transition">
+                <input
+                  type="checkbox"
+                  checked={Boolean(activeMap[key])}
+                  onChange={() => onToggle(key)}
+                  className="accent-sky-400"
+                />
+                {label}
+              </label>
+            );
+          })}
         </div>
+      )}
 
-        <div className="bg-black bg-opacity-80 border border-gray-800 p-4 mb-4 h-[260px] overflow-y-auto relative">
-          <div className="absolute top-0 left-0 w-3 h-3 border-l-2 border-t-2 dynamic-border"></div>
-          <div className="absolute bottom-0 right-0 w-3 h-3 border-r-2 border-b-2 dynamic-border"></div>
-          <p className="text-xs dynamic-text mb-3 font-bold tracking-widest uppercase">&gt; ACCESSING MILITARY ARCHIVE...</p>
-          <p id="hud-desc" className="text-sm leading-relaxed text-gray-200 font-sans"></p>
-          <span id="hud-cursor" className="cursor"></span>
-        </div>
-
-        <button
-          id="focus-btn"
-          className="w-full border-2 dynamic-border text-white px-4 py-3 text-sm tracking-widest font-bold hover:bg-white hover:text-black transition uppercase"
-        >
-          [ INITIATE TARGET LOCK ]
-        </button>
+      {/* Telemetry & Quality Controller (Bottom-Left Anchor) */}
+      <div className="ui-layer tactical-glass absolute bottom-8 left-8 text-[11px] tracking-widest text-slate-300/85 p-3">
+        <p className="mb-1 text-amber-300 font-bold">&gt; {meta.sectorLabel}</p>
+        <p>&gt; LEFT CLICK • DRAG to Rotate Camera</p>
+        <p>&gt; SCROLL WHEEL to Zoom</p>
+        <p>&gt; CLICK GLOWING NODES for Tactical Intel / Portals</p>
+        <QualityController
+          qualityTier={qualityTier}
+          onChangeTier={(tier) => handleSwitchTier(tier, false)}
+          fpsRef={fpsRef}
+          workerReady={workerReady}
+          autoDowngraded={autoDowngraded}
+        />
       </div>
 
-      <div className="ticker-wrap">
-        <div className="ticker-text">
-          &gt;&gt; MID-EAST ALLIANCE FLEET SPOTTED IN SECTOR H4... &gt;&gt; TYBUR FAMILY DEPARTS FOR LIBERIO FESTIVAL... &gt;&gt; WARRIOR CANDIDATE EVALUATIONS COMPLETE... &gt;&gt; ABNORMAL TITAN ACTIVITY DETECTED NEAR PARADIS SHORES... &gt;&gt; LOGISTICS TRAIN DELAYED AT ODIHA... &gt;&gt;
-        </div>
-      </div>
+      {/* Right-Side Slide-In Tactical Intel Dossier */}
+      <IntelDossier
+        activeAsset={activeAsset}
+        onClose={() => setActiveAsset(null)}
+        onFocus={() => activeAsset && setFocusTrigger({ x: activeAsset.x, z: activeAsset.z, ts: Date.now() })}
+        onEnterPortal={handleEnterPortalFromDossier}
+        accentHex={meta.accent}
+      />
     </div>
   );
 }

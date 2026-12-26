@@ -8,24 +8,25 @@ const MAP_ROUTES = [
   { path: '/hizuru-map', label: 'HIZURU', dot: '#c084fc' },
 ];
 
-export default function MapSwitcherBar({ onNavigate }) {
+export default function MapSwitcherBar({ onNavigate, activePathOverride }) {
   const { pathname } = useLocation();
+  const effectivePath = activePathOverride || pathname;
 
   const handleClick = (e, path) => {
-    if (path === pathname) {
-      e.preventDefault();
-      return;
-    }
     if (onNavigate) {
       e.preventDefault();
       onNavigate(path);
+      return;
+    }
+    if (path === effectivePath) {
+      e.preventDefault();
     }
   };
 
   return (
     <nav className="aot-map-switcher interactive" aria-label="Tactical Map Switcher">
       {MAP_ROUTES.map((item) => {
-        const active = pathname === item.path;
+        const active = effectivePath === item.path;
         return (
           <Link
             key={item.path}

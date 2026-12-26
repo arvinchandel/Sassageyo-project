@@ -141,3 +141,111 @@
 .page-marley-map .ticker-wrap { position: fixed; bottom: 0; left: 0; width: 100%; height: 28px; background: rgba(1, 4, 8, 0.95); border-top: 1px solid var(--radar-primary); overflow: hidden; display: flex; align-items: center; z-index: 40; pointer-events: auto; }
 .page-marley-map .ticker-text { display: inline-block; white-space: nowrap; padding-left: 100%; animation: ticker 35s linear infinite; font-size: 12px; letter-spacing: 2px; color: var(--radar-primary); font-weight: bold; text-transform: uppercase; }
 @keyframes ticker { 0% { transform: translate3d(0, 0, 0); } 100% { transform: translate3d(-100%, 0, 0); } }
+
+/* War Table Diorama HUD & Label Callouts */
+.page-marley-map.war-table-theme { background-color: #0b1620; }
+.page-marley-map.war-table-theme .top-bar { background: linear-gradient(to bottom, rgba(7, 13, 20, 0.92), transparent); border-bottom: none; }
+.page-marley-map .tactical-glass {
+    background: rgba(7, 13, 22, 0.76);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    backdrop-filter: blur(14px);
+    border-radius: 4px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+.page-marley-map .btn-defcon {
+    font-family: 'Oswald', sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.75);
+    padding: 7px 14px;
+    background: rgba(127, 29, 29, 0.25);
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+.page-marley-map .btn-defcon:hover,
+.page-marley-map .btn-defcon.active {
+    background: #ef4444;
+    color: #050507;
+    box-shadow: 0 0 18px rgba(239, 68, 68, 0.65);
+}
+.page-marley-map .marley-pin-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 3px 9px;
+    background: rgba(6, 14, 24, 0.82);
+    border: 1px solid rgba(125, 211, 252, 0.45);
+    border-radius: 2px;
+    color: #e2e8f0;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+    transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+    will-change: transform, opacity;
+}
+.page-marley-map .marley-pin-label.is-portal {
+    border-color: rgba(0, 255, 255, 0.58);
+    color: #a5f3fc;
+}
+.page-marley-map .marley-pin-label:hover {
+    border-color: #ffffff;
+    color: #ffffff;
+    background: rgba(14, 34, 54, 0.94);
+}
+.page-marley-map .paradis-boot-banner {
+    position: fixed;
+    top: 86px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 35;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px;
+    background: rgba(6, 10, 18, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #bae6fd;
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    pointer-events: none;
+    backdrop-filter: blur(8px);
+}
+.page-marley-map .paradis-boot-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #38bdf8;
+    animation: marleyPulseDot 1s ease-in-out infinite alternate;
+}
+@keyframes marleyPulseDot {
+    from { opacity: 0.35; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1.2); }
+}
+.page-marley-map .paradis-recovery-overlay,
+.page-marley-map .marley-sector-standby {
+    position: fixed;
+    inset: 0;
+    z-index: 18;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, rgba(14, 28, 42, 0.92), rgba(7, 14, 22, 0.98));
+}
+.page-marley-map .paradis-recovery-card { max-width: 420px; padding: 1.75rem; }
+.page-marley-map .marley-reticle-wipe {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle, rgba(0, 255, 255, 0.12) 0%, rgba(5, 10, 16, 0.96) 72%);
+    transition: opacity 0.22s ease;
+}
+.page-marley-map .marley-reticle-wipe.active {
+    opacity: 1;
+}
